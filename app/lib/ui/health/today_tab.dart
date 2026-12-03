@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -10,6 +8,7 @@ import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../money/dialogs.dart';
 import '../widgets.dart';
+import '../design/components.dart';
 
 /// Дневник питания за день: калории против нормы, БЖУ, записи по приёмам пищи.
 class TodayTab extends ConsumerWidget {
@@ -27,7 +26,7 @@ class TodayTab extends ConsumerWidget {
       ),
       body: diary.when(
         skipLoadingOnRefresh: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ListSkeleton(header: false),
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(diaryProvider)),
         data: (d) => RefreshIndicator(
           onRefresh: () => ref.refresh(diaryProvider.future),
@@ -96,21 +95,13 @@ class _KcalCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(children: [
           Row(children: [
-            SizedBox.square(
-              dimension: 110,
-              child: Stack(alignment: Alignment.center, children: [
-                SizedBox.expand(
-                  child: CircularProgressIndicator(
-                    value: target == null ? 0 : math.min(day.kcal / target, 1),
-                    strokeWidth: 10,
-                    color: over ? scheme.error : scheme.primary,
-                    backgroundColor: scheme.surfaceContainerHighest,
-                  ),
-                ),
-                Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(day.kcal.round().toString(), style: text.headlineSmall),
-                  Text(target == null ? 'ккал' : 'из ${target.round()}', style: text.bodySmall),
-                ]),
+            AnimatedRing(
+              value: target == null ? 0 : day.kcal / target,
+              size: 110,
+              color: over ? scheme.error : scheme.primary,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(day.kcal.round().toString(), style: text.headlineSmall),
+                Text(target == null ? 'ккал' : 'из ${target.round()}', style: text.bodySmall),
               ]),
             ),
             const SizedBox(width: 20),
@@ -158,12 +149,11 @@ class _MacroBar extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall),
           ]),
           const SizedBox(height: 2),
-          LinearProgressIndicator(
-            value: target == null || target == 0 ? 0 : math.min(value / target!, 1),
+          AnimatedBar(
+            value: target == null || target == 0 ? 0 : value / target!,
             color: color,
-            backgroundColor: color.withValues(alpha: 0.15),
-            minHeight: 6,
-            borderRadius: BorderRadius.circular(3),
+            background: color.withValues(alpha: 0.15),
+            height: 6,
           ),
         ]),
       );

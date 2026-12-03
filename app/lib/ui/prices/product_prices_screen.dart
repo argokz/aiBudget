@@ -8,6 +8,7 @@ import '../../core/location.dart';
 import '../../models/models.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
+import '../design/components.dart';
 
 /// Где дешевле: цены одного товара в разных магазинах + история того, сколько платили вы.
 class ProductPricesScreen extends ConsumerStatefulWidget {
@@ -41,7 +42,7 @@ class _ProductPricesScreenState extends ConsumerState<ProductPricesScreen> {
       appBar: AppBar(title: const Text('Где дешевле')),
       body: prices.when(
         skipLoadingOnRefresh: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ListSkeleton(header: false),
         error: (e, _) => ErrorView(e),
         data: (p) => ListView(padding: const EdgeInsets.all(16), children: [
           Text(p.product.name, style: Theme.of(context).textTheme.titleLarge),
@@ -104,7 +105,7 @@ class _StoresCard extends StatelessWidget {
             ListTile(
               leading: CircleAvatar(
                 backgroundColor: i == 0 && stores.length > 1 ? Theme.of(context).colorScheme.primaryContainer : null,
-                child: Text(i == 0 && stores.length > 1 ? '👍' : '${i + 1}'),
+                child: i == 0 && stores.length > 1 ? const Icon(Icons.thumb_up_alt_outlined, size: 20) : Text('${i + 1}'),
               ),
               title: Text(s.storeName),
               subtitle: Text([

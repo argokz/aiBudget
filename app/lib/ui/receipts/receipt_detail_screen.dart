@@ -10,6 +10,10 @@ import '../../models/models.dart';
 import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
+import 'receipts_screen.dart' show StoreAvatar;
+import '../design/tokens.dart';
+import '../design/categories.dart';
+import '../design/components.dart';
 
 class ReceiptDetailScreen extends ConsumerStatefulWidget {
   const ReceiptDetailScreen({super.key, required this.receiptId});
@@ -89,7 +93,7 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
       ),
       body: receipt.when(
         skipLoadingOnRefresh: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ListSkeleton(header: false),
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(receiptProvider(widget.receiptId))),
         data: (r) => r.status == ReceiptStatus.processing
             ? const EmptyView(
@@ -113,59 +117,60 @@ class _ReceiptBody extends ConsumerWidget {
     final categories = {for (final c in ref.watch(categoriesProvider).value ?? const <Category>[]) c.id: c};
     final n = _nutrition(r.items);
 
+    final muted = text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.xxl),
       children: [
         if (r.status == ReceiptStatus.failed)
           _Banner(icon: Icons.error_outline, text: r.error ?? 'Не удалось распознать чек', error: true),
         if (r.status == ReceiptStatus.needsReview && r.reviewNote != null)
           _Banner(icon: Icons.rule, text: r.reviewNote!),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(r.store?.title ?? 'Магазин не определён', style: text.titleLarge),
-                if (r.store?.address != null) Text(r.store!.address!, style: text.bodySmall),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(child: Text(dateTime(r.date))),
-                    Text(money(r.total, r.currency), style: text.headlineSmall),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        AppCard(
+          child: Column(children: [
+            StoreAvatar(r.store?.title, size: 56),
+            const SizedBox(height: Gap.m),
+            Text(r.store?.title ?? 'Магазин не определён', style: text.titleLarge, textAlign: TextAlign.center),
+            if (r.store?.address != null)
+              Text(r.store!.address!, style: muted, textAlign: TextAlign.center),
+            const SizedBox(height: Gap.m),
+            MoneyText(r.total, r.currency, style: text.headlineMedium, round: false),
+            Text(dateTime(r.date), style: muted),
+          ]),
         ),
         if (n.kcal > 0) ...[
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(child: _Macro('ккал', n.kcal)),
-                  Expanded(child: _Macro('белки, г', n.protein)),
-                  Expanded(child: _Macro('жиры, г', n.fat)),
-                  Expanded(child: _Macro('углев., г', n.carbs)),
-                ],
-              ),
+          const SizedBox(height: Gap.m),
+          AppCard(
+            child: Row(
+              children: [
+                Expanded(child: _Macro('ккал', n.kcal)),
+                Expanded(child: _Macro('белки, г', n.protein)),
+                Expanded(child: _Macro('жиры, г', n.fat)),
+                Expanded(child: _Macro('углев., г', n.carbs)),
+              ],
             ),
           ),
         ],
         for (final tip in r.tips) ...[
-          const SizedBox(height: 12),
-          Card(
+          const SizedBox(height: Gap.m),
+          AppCard(
             color: Theme.of(context).colorScheme.secondaryContainer,
-            child: Padding(padding: const EdgeInsets.all(12), child: Text(tip)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.eco_outlined),
+              const SizedBox(width: Gap.m),
+              // эмодзи из текста бэкенда убираем: на вебе он тянет из сети тяжёлый шрифт
+              Expanded(child: Text(tip.replaceFirst(RegExp(r'^[^\p{L}\p{N}]+', unicode: true), ''))),
+            ]),
           ),
         ],
-        const SizedBox(height: 12),
-        Text('Позиции (${r.items.length})', style: text.titleMedium),
-        const SizedBox(height: 4),
-        for (final item in r.items) _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
+        SectionHeader('Позиции · ${r.items.length}'),
+        Card(
+          child: Column(children: [
+            for (final (i, item) in r.items.indexed) ...[
+              if (i > 0) const Divider(indent: 68),
+              _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
+            ],
+          ]),
+        ),
       ],
     );
   }
@@ -229,18 +234,18 @@ class _ItemTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final health = item.product?.healthScore;
     return ListTile(
-      contentPadding: EdgeInsets.zero,
+      leading: CategoryAvatar(category?.slug),
       title: Text(item.product?.name ?? item.rawName),
       subtitle: Text(
         [
           '${qty(item.quantity)} ${item.unitLabel}',
           if (category != null) category!.name,
-          if (item.isImpulse) '⚡ спонтанно',
-          if (item.planned == false) '🛒 не из списка',
-          if (health != null && health <= 2) '🍩 вредно',
+          if (item.isImpulse) 'спонтанно',
+          if (item.planned == false) 'не из списка',
+          if (health != null && health <= 2) 'вредно',
         ].join(' · '),
       ),
-      trailing: Text(money(item.total, receipt.currency)),
+      trailing: MoneyText(item.total, receipt.currency, round: false),
       onTap: () => _editItem(context, ref),
     );
   }

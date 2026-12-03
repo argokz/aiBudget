@@ -8,6 +8,7 @@ import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../money/dialogs.dart';
 import '../widgets.dart';
+import '../design/components.dart';
 
 class FamilyScreen extends ConsumerWidget {
   const FamilyScreen({super.key});
@@ -31,7 +32,7 @@ class FamilyScreen extends ConsumerWidget {
       ),
       body: households.when(
         skipLoadingOnRefresh: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ListSkeleton(header: false),
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(householdsProvider)),
         data: (list) => RefreshIndicator(
           onRefresh: () => ref.refresh(householdsProvider.future),

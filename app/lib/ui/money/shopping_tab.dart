@@ -6,6 +6,7 @@ import '../../models/models.dart';
 import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
+import '../design/components.dart';
 
 /// Общий список покупок семьи. Чек сам вычёркивает купленное,
 /// а всё, чего в списке не было, попадает в «незапланированное».
@@ -81,7 +82,7 @@ class _ShoppingTabState extends ConsumerState<ShoppingTab> {
       Expanded(
         child: list.when(
           skipLoadingOnRefresh: true,
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const ListSkeleton(header: false),
           error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(shoppingListProvider)),
           data: (items) {
             final open = items.where((i) => !i.checked).toList();
@@ -142,10 +143,10 @@ class _ShoppingTabState extends ConsumerState<ShoppingTab> {
         subtitle: item.boughtInReceipt != null
             ? InkWell(
                 onTap: () => context.go('/receipts/${item.boughtInReceipt}'),
-                child: Text('🧾 найдено в чеке №${item.boughtInReceipt}'),
+                child: Text('найдено в чеке №${item.boughtInReceipt}'),
               )
             : item.priceHint != null && !item.checked
-                ? Text('💡 ${item.priceHint}', style: TextStyle(color: scheme.primary))
+                ? Text('Дешевле: ${item.priceHint!.replaceFirst('дешевле ', '')}', style: TextStyle(color: scheme.primary))
                 : null,
         onChanged: (v) => _run((hid) => ref.read(apiProvider).checkShopping(hid, item.id, v ?? false)),
       ),

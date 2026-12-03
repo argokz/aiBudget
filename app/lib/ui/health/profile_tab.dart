@@ -9,6 +9,7 @@ import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../money/dialogs.dart';
 import '../widgets.dart';
+import '../design/components.dart';
 
 /// Профиль для расчёта нормы: пол, возраст, рост, вес, активность, цель. Данные видит только владелец.
 class ProfileTab extends ConsumerWidget {
@@ -19,7 +20,7 @@ class ProfileTab extends ConsumerWidget {
     final profile = ref.watch(healthProfileProvider);
     return profile.when(
       skipLoadingOnRefresh: true,
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const ListSkeleton(header: false),
       error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(healthProfileProvider)),
       data: (p) => ListView(padding: const EdgeInsets.all(16), children: [
         TargetsCard(targets: p.targets),
@@ -57,7 +58,14 @@ class TargetsCard extends StatelessWidget {
             if (t.weeksToTarget != null)
               Text('До цели примерно ${t.weeksToTarget} нед. в безопасном темпе', style: text.bodySmall),
           ],
-          for (final w in t.warnings) ...[const SizedBox(height: 6), Text('⚠️ $w', style: text.bodySmall)],
+          for (final w in t.warnings) ...[
+            const SizedBox(height: 6),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.info_outline, size: 16),
+              const SizedBox(width: 6),
+              Expanded(child: Text(w, style: text.bodySmall)),
+            ]),
+          ],
           const SizedBox(height: 8),
           Text(t.disclaimer, style: text.labelSmall),
         ]),

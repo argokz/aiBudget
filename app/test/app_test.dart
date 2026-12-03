@@ -37,9 +37,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(storage.token, 'token');
-    expect(find.text('Семья'), findsWidgets); // заголовок = название хозяйства
+    // главная: название семьи, траты месяца, последние чеки
+    expect(find.text('Семья'), findsWidgets);
+    expect(find.textContaining('Потрачено'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Magnum'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Magnum'), findsOneWidget);
-    expect(find.text('4 370 ₸'), findsOneWidget);
+    expect(find.text('4\u00a0370 ₸'), findsWidgets);
   });
 
   testWidgets('карточка чека: позиции, КБЖУ, пометки', (tester) async {
@@ -47,13 +50,14 @@ void main() {
     await tester.pumpWidget(app(api, MemoryTokenStorage('token')));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Magnum'), 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Magnum'));
     await tester.pumpAndSettle();
 
     expect(find.text('Чек №5'), findsOneWidget);
     expect(find.text('Молоко 3.2% 1 л'), findsOneWidget);
-    expect(find.textContaining('⚡ спонтанно'), findsOneWidget);
-    expect(find.textContaining('🍩 вредно'), findsOneWidget);
+    expect(find.textContaining('спонтанно'), findsOneWidget);
+    expect(find.textContaining('вредно'), findsOneWidget);
     // 2 л молока (1160 ккал) + 170 г шоколада (918 ккал)
     expect(find.text('2078'), findsOneWidget);
   });
@@ -63,12 +67,12 @@ void main() {
     await tester.pumpWidget(app(api, MemoryTokenStorage('token')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Аналитика'));
+    await tester.tap(find.text('Аналитика')); // быстрое действие на главной
     await tester.pumpAndSettle();
 
     expect(find.text('Потрачено'), findsOneWidget);
     expect(find.text('Продукты'), findsOneWidget);
-    expect(find.text('77%'), findsWidgets);
+    expect(find.text('Подарки'), findsOneWidget);
     expect(find.textContaining('Спонтанно'), findsOneWidget);
   });
 
@@ -81,6 +85,7 @@ void main() {
     await tester.pumpWidget(app(api, MemoryTokenStorage('token')));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Ошибка'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Ошибка'), findsOneWidget);
     await tester.tap(find.text('Чек №7'));
     await tester.pumpAndSettle();

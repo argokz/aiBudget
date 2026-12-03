@@ -104,7 +104,7 @@ void main() {
   testWidgets('список покупок: добавить через запятую, вычеркнуть, ссылка на чек', (tester) async {
     final api = await openMoney(tester, tab: 'Список');
     expect(find.text('молоко'), findsOneWidget);
-    expect(find.text('🧾 найдено в чеке №5'), findsOneWidget);
+    expect(find.text('найдено в чеке №5'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'яйца, сыр');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -119,13 +119,13 @@ void main() {
 
   testWidgets('остаток лимита уходит в копилку', (tester) async {
     final api = await openMoney(tester);
-    expect(find.text('🎉 В ноябре вы уложились в лимит'), findsOneWidget);
+    expect(find.text('В ноябре вы уложились в лимит'), findsOneWidget);
     await tester.tap(find.text('В копилку'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('🏖 Отпуск'));
     await tester.pumpAndSettle();
     expect(api.transfers, [('2026-11', 7)]);
-    expect(find.text('🎉 В ноябре вы уложились в лимит'), findsNothing);
+    expect(find.text('В ноябре вы уложились в лимит'), findsNothing);
   });
 
   testWidgets('отчёт недели: сформировать и раскрыть', (tester) async {
@@ -141,15 +141,16 @@ void main() {
       child: const AiBudgetApp(),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Аналитика'));
-    await tester.pumpAndSettle();
-    expect(find.text('🛒 Не по списку'), findsOneWidget);
-
+    // отчёт недели — на главной
     await tester.tap(find.widgetWithText(FilledButton, 'Отчёт'));
     await tester.pumpAndSettle();
     expect(api.reportCalls, 1);
     expect(find.text('Сладкое подорожало вашему бюджету'), findsOneWidget);
     expect(find.text('≈ 6 000 ₸ в месяц'.replaceAll(' 000', '\u00a0000')), findsOneWidget);
-    expect(find.text('💡 Составляйте список.'), findsOneWidget);
+    expect(find.text('Совет: Составляйте список.'), findsOneWidget);
+
+    await tester.tap(find.text('Аналитика'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Не по списку'), findsOneWidget);
   });
 }

@@ -355,6 +355,7 @@ class BudgetStatus {
   BudgetStatus({
     required this.id,
     this.categoryId,
+    this.categorySlug,
     required this.categoryName,
     required this.limit,
     required this.spent,
@@ -368,6 +369,7 @@ class BudgetStatus {
   factory BudgetStatus.fromJson(Map<String, dynamic> j) => BudgetStatus(
         id: j['id'] as int,
         categoryId: j['category_id'] as int?,
+        categorySlug: j['category_slug'] as String?,
         categoryName: j['category_name'] as String,
         limit: _num(j['limit']),
         spent: _num(j['spent']),
@@ -381,6 +383,7 @@ class BudgetStatus {
 
   final int id;
   final int? categoryId;
+  final String? categorySlug;
   final String categoryName;
   final double limit, spent, remaining, percent, forecast;
   final BudgetLevel level;

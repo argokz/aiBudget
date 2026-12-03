@@ -15,3 +15,9 @@ String qty(double value) =>
 
 String dateTime(DateTime d) => DateFormat('d MMM, HH:mm', 'ru').format(d);
 String dayTitle(DateTime d) => DateFormat('d MMMM y', 'ru').format(d);
+
+const _monthsIn = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре',
+  'ноябре', 'декабре'];
+
+/// «в декабре»
+String monthIn(DateTime d) => 'в ${_monthsIn[d.month - 1]}';

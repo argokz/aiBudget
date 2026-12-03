@@ -54,9 +54,10 @@ Future<void> showAddReceiptSheet(BuildContext context, WidgetRef ref) async {
 
   final file = await ImagePicker().pickImage(
     source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
-    maxWidth: 2400,
-    maxHeight: 2400,
-    imageQuality: 88,
+    // Claude всё равно уменьшает фото до ~1568 px по длинной стороне — больше не нужно грузить по слабой сети.
+    maxWidth: 1600,
+    maxHeight: 1600,
+    imageQuality: 82,
   );
   if (file == null || !context.mounted) return;
   final bytes = await file.readAsBytes();

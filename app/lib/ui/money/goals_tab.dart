@@ -7,6 +7,7 @@ import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
 import 'dialogs.dart';
+import '../design/components.dart';
 
 const goalEmojis = ['🎯', '🏖', '🚗', '🏠', '🎓', '💻', '📱', '🛡', '🎁', '💍', '🧸', '✈️'];
 
@@ -38,7 +39,7 @@ class GoalsTab extends ConsumerWidget {
           : null,
       body: goals.when(
         skipLoadingOnRefresh: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ListSkeleton(header: false),
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(goalsProvider)),
         data: (list) => RefreshIndicator(
           onRefresh: () => ref.refresh(goalsProvider.future),
@@ -85,7 +86,7 @@ class GoalCard extends ConsumerWidget {
 
     String plan;
     if (g.achieved) {
-      plan = '🎉 Цель достигнута!';
+      plan = 'Цель достигнута!';
     } else if (g.monthlyNeeded != null && g.deadline != null) {
       plan = 'Откладывайте ${money(g.monthlyNeeded, currency)} в месяц, чтобы успеть к ${dayTitle(g.deadline!)}';
     } else if (g.eta != null) {
@@ -118,13 +119,10 @@ class GoalCard extends ConsumerWidget {
               ),
           ]),
           const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(value: (g.percent / 100).clamp(0, 1).toDouble(), minHeight: 12),
-          ),
+          AnimatedBar(value: g.percent / 100, height: 12),
           const SizedBox(height: 8),
           Row(children: [
-            Expanded(child: Text('${money(g.saved, currency)} из ${money(g.target, currency)}')),
+            Expanded(child: Text('${money(g.saved, currency, round: true)} из ${money(g.target, currency, round: true)}')),
             Text('${g.percent.round()}%', style: text.titleSmall),
           ]),
           const SizedBox(height: 4),

@@ -6,11 +6,13 @@ import 'shopping_tab.dart';
 import 'wishlist_tab.dart';
 
 class MoneyScreen extends StatelessWidget {
-  const MoneyScreen({super.key});
+  const MoneyScreen({super.key, this.initialTab = 0});
+  final int initialTab;
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
         length: 4,
+        initialIndex: initialTab.clamp(0, 3),
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Деньги'),

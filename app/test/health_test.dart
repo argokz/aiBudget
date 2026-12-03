@@ -101,7 +101,7 @@ void main() {
     expect(find.text('Курица с гречкой'), findsOneWidget);
     await tester.tap(find.text('Курица с гречкой'));
     await tester.pumpAndSettle();
-    expect(find.text('🛒 Докупить: лук'), findsOneWidget);
+    expect(find.text('Докупить: лук'), findsOneWidget);
     expect(find.text('1. Отварить гречку'), findsOneWidget);
   });
 }

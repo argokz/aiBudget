@@ -3,7 +3,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../config.dart';
 import '../core/api_client.dart';
+import '../core/cache.dart';
 import '../models/models.dart';
+import 'net.dart';
 
 /// Хранилище токена (Keychain/Keystore на телефоне, зашифрованный storage в браузере).
 class TokenStorage {
@@ -18,9 +20,13 @@ class TokenStorage {
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) => TokenStorage());
 
+/// Кэш ответов (подменяется в main после открытия хранилища; в тестах — без кэша).
+final cacheProvider = Provider<ResponseCache?>((ref) => null);
+
 final apiProvider = Provider<ApiClient>((ref) {
-  final client = ApiClient(apiBaseUrl);
+  final client = ApiClient(apiBaseUrl, cache: ref.watch(cacheProvider));
   client.onUnauthorized = () => ref.read(authProvider.notifier).logout();
+  client.onConnectivity = (online) => ref.read(offlineProvider.notifier).set(!online);
   return client;
 });
 
@@ -41,7 +47,10 @@ class AuthNotifier extends AsyncNotifier<User?> {
         await _forget();
         return null;
       }
-      rethrow; // нет сети — покажем ошибку с кнопкой «Повторить»
+      // Нет сети: открываем приложение с сохранённым профилем и сохранёнными данными.
+      final cached = e.statusCode == null ? ref.read(cacheProvider)?.read('/auth/me') : null;
+      if (cached is Map<String, dynamic>) return User.fromJson(cached);
+      rethrow; // сохранённого профиля нет — покажем ошибку с кнопкой «Повторить»
     }
   }
 
@@ -61,6 +70,7 @@ class AuthNotifier extends AsyncNotifier<User?> {
   Future<void> _forget() async {
     _api.token = null;
     await _storage.clear();
+    await ref.read(cacheProvider)?.clear(); // данные семьи не должны остаться на устройстве
   }
 
   Future<void> logout() async {

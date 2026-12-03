@@ -51,7 +51,7 @@ class _WeeklyReportCardState extends ConsumerState<WeeklyReportCard> {
           padding: const EdgeInsets.all(16),
           child: report == null
               ? Row(children: [
-                  const Text('📅', style: TextStyle(fontSize: 28)),
+                  Icon(Icons.event_note_outlined, size: 28, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(width: 12),
                   const Expanded(child: Text('Разбор прошлой недели: где утекают деньги и как сэкономить')),
                   _busy
@@ -90,7 +90,7 @@ class _ReportBody extends StatelessWidget {
         onTap: onToggle,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text('📅 Неделя ${report.title}', style: textTheme.labelLarge)),
+            Expanded(child: Text('Неделя ${report.title}', style: textTheme.labelLarge)),
             Icon(expanded ? Icons.expand_less : Icons.expand_more),
           ]),
           const SizedBox(height: 4),
@@ -106,7 +106,7 @@ class _ReportBody extends StatelessWidget {
                 Text('≈ ${money(i.saving, currency, round: true)} в месяц', style: textTheme.bodySmall),
             ],
             const SizedBox(height: 12),
-            Text('💡 ${report.tip}'),
+            Text('Совет: ${report.tip}'),
           ],
         ]),
       );

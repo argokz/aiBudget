@@ -1,14 +1,35 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/api_client.dart';
 import '../models/models.dart';
 import 'auth.dart';
 
+/// Поток «сохранённое → свежее» (см. ApiClient.swr). path/query совпадают с запросом метода fetch.
+Stream<T> _swr<T>(
+  Ref ref,
+  String path,
+  Future<T> Function(ApiClient api) fetch,
+  T Function(dynamic json) parse, {
+  Map<String, dynamic>? query,
+}) {
+  final api = ref.read(apiProvider);
+  return api.swr(path, () => fetch(api), parse, query: query);
+}
+
+List<T> _list<T>(dynamic json, T Function(Map<String, dynamic>) f) =>
+    [for (final x in json as List) f(x as Map<String, dynamic>)];
+
+Map<String, dynamic> _map(dynamic json) => json as Map<String, dynamic>;
+
 // ---------------- Семьи (хозяйства) ----------------
 
-final householdsProvider = FutureProvider<List<Household>>((ref) async {
+final householdsProvider = StreamProvider<List<Household>>((ref) async* {
   final user = await ref.watch(authProvider.future);
-  if (user == null) return const [];
-  return ref.read(apiProvider).households();
+  if (user == null) {
+    yield const [];
+    return;
+  }
+  yield* _swr(ref, '/households', (api) => api.households(), (j) => _list(j, Household.fromJson));
 });
 
 class SelectedHousehold extends Notifier<int?> {
@@ -29,14 +50,16 @@ final currentHouseholdProvider = FutureProvider<Household>((ref) async {
 
 // ---------------- Чеки ----------------
 
-final receiptsProvider = FutureProvider<List<Receipt>>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).receipts(household.id, limit: 100);
+final receiptsProvider = StreamProvider<List<Receipt>>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/receipts', (api) => api.receipts(h.id, limit: 100),
+      (j) => _list(j, Receipt.fromJson), query: {'limit': 100, 'offset': 0});
 });
 
-final receiptProvider = FutureProvider.autoDispose.family<Receipt, int>((ref, id) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).receipt(household.id, id);
+final receiptProvider = StreamProvider.autoDispose.family<Receipt, int>((ref, id) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/receipts/$id', (api) => api.receipt(h.id, id),
+      (j) => Receipt.fromJson(_map(j)));
 });
 
 final categoriesProvider = FutureProvider<List<Category>>((ref) => ref.read(apiProvider).categories());
@@ -47,6 +70,7 @@ void invalidateReceiptData(WidgetRef ref) {
   ref.invalidate(budgetsProvider);
   ref.invalidate(shoppingListProvider);
   ref.invalidate(summaryProvider);
+  ref.invalidate(monthSummaryProvider);
   ref.invalidate(timeseriesProvider);
 }
 
@@ -91,56 +115,76 @@ class SelectedPeriod extends Notifier<Period> {
 
 final periodProvider = NotifierProvider<SelectedPeriod, Period>(SelectedPeriod.new);
 
-final summaryProvider = FutureProvider<Summary>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
+final summaryProvider = StreamProvider<Summary>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
   final (from, to) = ref.watch(periodProvider).range(DateTime.now());
-  return ref.read(apiProvider).summary(household.id, from, to);
+  yield* _swr(ref, '/households/${h.id}/analytics/summary', (api) => api.summary(h.id, from, to),
+      (j) => Summary.fromJson(_map(j)),
+      query: {'date_from': from.toUtc().toIso8601String(), 'date_to': to.toUtc().toIso8601String()});
 });
 
-final timeseriesProvider = FutureProvider<List<SeriesPoint>>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
+/// Сводка за текущий месяц для главного экрана (не зависит от периода, выбранного в аналитике).
+final monthSummaryProvider = StreamProvider<Summary>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  final (from, to) = Period.month.range(DateTime.now());
+  yield* _swr(ref, '/households/${h.id}/analytics/summary', (api) => api.summary(h.id, from, to),
+      (j) => Summary.fromJson(_map(j)),
+      query: {'date_from': from.toUtc().toIso8601String(), 'date_to': to.toUtc().toIso8601String()});
+});
+
+final timeseriesProvider = StreamProvider<List<SeriesPoint>>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
   final period = ref.watch(periodProvider);
   final (from, to) = period.range(DateTime.now());
-  return ref.read(apiProvider).timeseries(household.id, from, to, period.granularity);
+  yield* _swr(ref, '/households/${h.id}/analytics/timeseries',
+      (api) => api.timeseries(h.id, from, to, period.granularity), (j) => _list(j, SeriesPoint.fromJson),
+      query: {
+        'date_from': from.toUtc().toIso8601String(),
+        'date_to': to.toUtc().toIso8601String(),
+        'granularity': period.granularity,
+      });
 });
 
 // ---------------- Лимиты, копилки, желания ----------------
 
-final budgetsProvider = FutureProvider<Budgets>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).budgets(household.id);
+final budgetsProvider = StreamProvider<Budgets>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/budgets', (api) => api.budgets(h.id), (j) => Budgets.fromJson(_map(j)));
 });
 
-final goalsProvider = FutureProvider<List<Goal>>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).goals(household.id);
+final goalsProvider = StreamProvider<List<Goal>>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/goals', (api) => api.goals(h.id), (j) => _list(j, Goal.fromJson));
 });
 
-final wishlistProvider = FutureProvider<Wishlist>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).wishlist(household.id);
+final wishlistProvider = StreamProvider<Wishlist>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/wishlist', (api) => api.wishlist(h.id), (j) => Wishlist.fromJson(_map(j)));
 });
 
-final shoppingListProvider = FutureProvider<List<ShoppingItem>>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).shoppingList(household.id);
+final shoppingListProvider = StreamProvider<List<ShoppingItem>>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/shopping-list', (api) => api.shoppingList(h.id),
+      (j) => _list(j, ShoppingItem.fromJson));
 });
 
-final leftoverProvider = FutureProvider<Leftover>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).leftover(household.id);
+final leftoverProvider = StreamProvider<Leftover>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/budgets/leftover', (api) => api.leftover(h.id),
+      (j) => Leftover.fromJson(_map(j)));
 });
 
-final reportsProvider = FutureProvider<List<WeeklyReport>>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).reports(household.id);
+final reportsProvider = StreamProvider<List<WeeklyReport>>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/reports', (api) => api.reports(h.id), (j) => _list(j, WeeklyReport.fromJson),
+      query: {'limit': 4});
 });
 
 // ---------------- Здоровье (личное) ----------------
 
-final healthProfileProvider = FutureProvider<HealthProfile>((ref) async {
+final healthProfileProvider = StreamProvider<HealthProfile>((ref) async* {
   await ref.watch(authProvider.future);
-  return ref.read(apiProvider).healthProfile();
+  yield* _swr(ref, '/me/health/profile', (api) => api.healthProfile(), (j) => HealthProfile.fromJson(_map(j)));
 });
 
 final weightHistoryProvider = FutureProvider<List<WeightPoint>>((ref) async {
@@ -157,9 +201,11 @@ class SelectedDay extends Notifier<DateTime?> {
 
 final diaryDayProvider = NotifierProvider<SelectedDay, DateTime?>(SelectedDay.new);
 
-final diaryProvider = FutureProvider<DiaryDay>((ref) async {
+final diaryProvider = StreamProvider<DiaryDay>((ref) async* {
   await ref.watch(authProvider.future);
-  return ref.read(apiProvider).diary(day: ref.watch(diaryDayProvider));
+  final day = ref.watch(diaryDayProvider);
+  yield* _swr(ref, '/me/health/diary', (api) => api.diary(day: day), (j) => DiaryDay.fromJson(_map(j)),
+      query: {if (day != null) 'day': day.toIso8601String().substring(0, 10)});
 });
 
 final pantryProvider = FutureProvider<List<PantryItem>>((ref) async {
@@ -174,9 +220,9 @@ final recipesProvider = FutureProvider<Recipes>((ref) async {
 
 // ---------------- Где дешевле ----------------
 
-final savingsProvider = FutureProvider<Savings>((ref) async {
-  final household = await ref.watch(currentHouseholdProvider.future);
-  return ref.read(apiProvider).savings(household.id);
+final savingsProvider = StreamProvider<Savings>((ref) async* {
+  final h = await ref.watch(currentHouseholdProvider.future);
+  yield* _swr(ref, '/households/${h.id}/prices/savings', (api) => api.savings(h.id), (j) => Savings.fromJson(_map(j)));
 });
 
 /// Цены товара по магазинам; (productId, lat, lon) — координаты нужны, чтобы показать расстояние.

@@ -5,6 +5,7 @@ import '../../models/models.dart';
 import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
+import '../design/components.dart';
 
 /// «Что приготовить из купленного» — рецепты на сегодня по продуктам из чеков семьи.
 class RecipesTab extends ConsumerStatefulWidget {
@@ -36,7 +37,7 @@ class _RecipesTabState extends ConsumerState<RecipesTab> {
     final canMake = ref.watch(currentHouseholdProvider).value?.myRole.canAddReceipts ?? false;
     return recipes.when(
       skipLoadingOnRefresh: true,
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const ListSkeleton(header: false),
       error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(recipesProvider)),
       data: (r) {
         if (_busy) {
@@ -96,13 +97,13 @@ class _RecipeCard extends StatelessWidget {
         children: [
           Text('Б ${r.protein} · Ж ${r.fat} · У ${r.carbs} г на порцию', style: text.bodySmall),
           const SizedBox(height: 8),
-          Text('✅ Есть: ${r.uses.join(', ')}'),
-          if (r.needToBuy.isNotEmpty) Text('🛒 Докупить: ${r.needToBuy.join(', ')}'),
+          Text('Есть дома: ${r.uses.join(', ')}'),
+          if (r.needToBuy.isNotEmpty) Text('Докупить: ${r.needToBuy.join(', ')}'),
           const SizedBox(height: 8),
           for (final (i, step) in r.steps.indexed)
             Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('${i + 1}. $step')),
           const SizedBox(height: 8),
-          Text('🥗 ${r.healthyNote}', style: text.bodySmall),
+          Text(r.healthyNote, style: text.bodySmall),
         ],
       ),
     );

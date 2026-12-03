@@ -9,6 +9,7 @@ import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
 import 'dialogs.dart';
+import '../design/components.dart';
 
 /// «Хочу купить»: желание «остывает» 24–168 часов. Передумал — сумма уходит в копилку.
 class WishlistTab extends ConsumerStatefulWidget {
@@ -55,7 +56,7 @@ class _WishlistTabState extends ConsumerState<WishlistTab> {
       ),
       body: wishlist.when(
         skipLoadingOnRefresh: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ListSkeleton(header: false),
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(wishlistProvider)),
         data: (w) {
           final pending = w.items.where((i) => i.decision == null).toList();
@@ -65,7 +66,7 @@ class _WishlistTabState extends ConsumerState<WishlistTab> {
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
               Card(
                 child: ListTile(
-                  leading: const Text('💪', style: TextStyle(fontSize: 28)),
+                  leading: const Icon(Icons.emoji_events_outlined, size: 32),
                   title: Text('Сэкономлено отказами: ${money(w.savedByRefusals, currency)}'),
                   subtitle: const Text('Хочется что-то купить? Запишите и подождите — '
                       'если желание не пройдёт, покупка того стоит.'),
@@ -84,7 +85,7 @@ class _WishlistTabState extends ConsumerState<WishlistTab> {
                 for (final item in decided)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: Text(item.decision == WishDecision.refused ? '✅' : '🛍', style: const TextStyle(fontSize: 22)),
+                    leading: Icon(item.decision == WishDecision.refused ? Icons.check_circle_outline : Icons.shopping_bag_outlined),
                     title: Text(item.title),
                     subtitle: Text(item.decision == WishDecision.refused ? 'Передумали' : 'Купили'),
                     trailing: Text(money(item.price, currency)),
@@ -161,7 +162,7 @@ class _PendingWish extends ConsumerWidget {
 
   Future<void> _refuse(BuildContext context, WidgetRef ref) async {
     final household = await ref.read(currentHouseholdProvider.future);
-    final goals = household.myRole.canAddReceipts ? await ref.read(goalsProvider.future) : const <Goal>[];
+    final goals = household.myRole.canAddReceipts ? await ref.read(apiProvider).goals(household.id) : const <Goal>[];
     if (!context.mounted) return;
     int? goalId;
     if (goals.isNotEmpty) {
@@ -203,7 +204,7 @@ class _PendingWish extends ConsumerWidget {
       ref.invalidate(wishlistProvider);
       if (goalId != null) ref.invalidate(goalsProvider);
       if (context.mounted && d == WishDecision.refused) {
-        showError(context, goalId != null ? 'Отлично! ${money(item.price, currency)} — в копилке' : 'Отличное решение 💪');
+        showError(context, goalId != null ? 'Отлично! ${money(item.price, currency)} — в копилке' : 'Отличное решение!');
       }
     } catch (e) {
       if (context.mounted) showError(context, e);

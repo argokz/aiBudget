@@ -2,13 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/cache.dart';
 import 'router.dart';
+import 'state/auth.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting('ru');
-  runApp(const ProviderScope(child: AiBudgetApp()));
+  final (cache, _) = await (ResponseCache.open(), initializeDateFormatting('ru')).wait;
+  runApp(ProviderScope(overrides: [cacheProvider.overrideWithValue(cache)], child: const AiBudgetApp()));
 }
 
 class AiBudgetApp extends ConsumerWidget {

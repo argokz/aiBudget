@@ -37,18 +37,17 @@ void main() {
     expect(o.distanceKm, 1.5);
   });
 
-  testWidgets('аналитика: «можно экономить» ведёт на сравнение цен товара', (tester) async {
+  testWidgets('главная: «можно экономить» ведёт на сравнение цен товара', (tester) async {
     await boot(tester);
-    await tester.tap(find.text('Аналитика'));
-    await tester.pumpAndSettle();
     expect(find.textContaining('Можно экономить ~200'), findsOneWidget);
     expect(find.text('в Small на 10% дешевле'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Молоко 3.2% 1 л'));
     await tester.tap(find.text('Молоко 3.2% 1 л'));
     await tester.pumpAndSettle();
     expect(find.text('Где дешевле'), findsOneWidget);
     expect(find.textContaining('Разница до 21%'), findsOneWidget); // (700-550)/700
-    expect(find.text('👍'), findsOneWidget); // самый дешёвый — Galmart
+    expect(find.byIcon(Icons.thumb_up_alt_outlined), findsOneWidget); // самый дешёвый — Galmart
     expect(find.textContaining('по данным других семей'), findsOneWidget);
     expect(find.text('Сколько платили вы'), findsOneWidget);
     expect(find.textContaining('не меньше 3 разных семей'), findsOneWidget);
@@ -56,6 +55,7 @@ void main() {
 
   testWidgets('карточка чека: позиция → «Где дешевле»', (tester) async {
     await boot(tester);
+    await tester.scrollUntilVisible(find.text('Magnum'), 300, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Magnum'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Молоко 3.2% 1 л'));
@@ -69,6 +69,6 @@ void main() {
     await boot(tester);
     await tester.tap(find.text('Деньги'));
     await tester.pumpAndSettle();
-    expect(find.text('💡 дешевле в Small — 600 ₸ (вы платили ~667 ₸)'), findsOneWidget);
+    expect(find.text('Дешевле: в Small — 600 ₸ (вы платили ~667 ₸)'), findsOneWidget);
   });
 }

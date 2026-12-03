@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../models/models.dart';
+import 'cache.dart';
 
 class ApiException implements Exception {
   ApiException(this.message, {this.statusCode});
@@ -13,7 +14,7 @@ class ApiException implements Exception {
 
 /// HTTP-клиент бэкенда. Токен хранится в памяти; сохранением занимается AuthNotifier.
 class ApiClient {
-  ApiClient(String baseUrl, {Dio? dio, this.onUnauthorized})
+  ApiClient(String baseUrl, {Dio? dio, this.onUnauthorized, this.cache})
       : dio = dio ??
             Dio(BaseOptions(
               baseUrl: baseUrl,
@@ -25,16 +26,58 @@ class ApiClient {
             if (token != null) options.headers['Authorization'] = 'Bearer $token';
             handler.next(options);
           },
+          onResponse: (response, handler) {
+            onConnectivity?.call(true);
+            final req = response.requestOptions;
+            if (req.method == 'GET' && response.statusCode == 200) {
+              cache?.write(ResponseCache.key(req.path, req.queryParameters), response.data);
+            }
+            handler.next(response);
+          },
           onError: (e, handler) {
             if (e.response?.statusCode == 401 && token != null) onUnauthorized?.call();
+            if (e.response == null && e.type != DioExceptionType.cancel) onConnectivity?.call(false);
             handler.next(e);
           },
         ));
   }
 
   final Dio dio;
+  final ResponseCache? cache;
   String? token;
   void Function()? onUnauthorized;
+  void Function(bool online)? onConnectivity;
+
+  /// «Сначала сохранённое, потом свежее»: отдаёт кэш (если сеть в этой сессии ещё не отвечала по этому
+  /// адресу), затем данные из сети. Без сети — последние сохранённые данные вместо ошибки.
+  Stream<T> swr<T>(
+    String path,
+    Future<T> Function() fetch,
+    T Function(dynamic json) parse, {
+    Map<String, dynamic>? query,
+  }) async* {
+    final key = ResponseCache.key(path, query);
+    final c = cache;
+    var shown = false;
+    if (c != null && !c.isFresh(key)) {
+      final cached = c.read(key);
+      if (cached != null) {
+        try {
+          yield parse(cached);
+          shown = true;
+        } catch (_) {/* старый формат кэша — просто ждём сеть */}
+      }
+    }
+    try {
+      yield await fetch();
+    } on ApiException catch (e) {
+      if (e.statusCode != null) rethrow; // ответ сервера (403, 404…) — это не «нет сети»
+      if (shown) return;
+      final cached = c?.read(key);
+      if (cached == null) rethrow;
+      yield parse(cached);
+    }
+  }
 
   Future<T> _call<T>(Future<Response<dynamic>> Function() request, T Function(dynamic data) parse) async {
     try {

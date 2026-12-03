@@ -6,8 +6,10 @@ import '../../core/format.dart';
 import '../../models/models.dart';
 import '../../state/auth.dart';
 import '../../state/data.dart';
+import '../design/categories.dart';
 import '../widgets.dart';
 import 'dialogs.dart';
+import '../design/components.dart';
 
 Color levelColor(BuildContext context, BudgetLevel level) => switch (level) {
       BudgetLevel.ok => const Color(0xFF2E9E5B),
@@ -36,7 +38,7 @@ class BudgetsTab extends ConsumerWidget {
           : null,
       body: budgets.when(
         skipLoadingOnRefresh: true,
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const ListSkeleton(header: false),
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(budgetsProvider)),
         data: (b) => RefreshIndicator(
           onRefresh: () => ref.refresh(budgetsProvider.future),
@@ -150,33 +152,27 @@ class _BudgetCard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
+              CategoryAvatar(s.categorySlug ?? 'other', size: 36),
+              const SizedBox(width: 12),
               Expanded(child: Text(s.categoryName, style: text.titleMedium)),
               Text('${s.percent.round()}%', style: text.titleMedium?.copyWith(color: color)),
             ]),
+            const SizedBox(height: 12),
+            AnimatedBar(value: s.percent / 100, color: color, background: color.withValues(alpha: 0.15), height: 10),
             const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: (s.percent / 100).clamp(0, 1).toDouble(),
-                minHeight: 10,
-                color: color,
-                backgroundColor: color.withValues(alpha: 0.15),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text('${money(s.spent, currency)} из ${money(s.limit, currency)}'),
+            Text('${money(s.spent, currency, round: true)} из ${money(s.limit, currency, round: true)}'),
             if (s.level == BudgetLevel.over)
-              Text('Перерасход ${money(-s.remaining, currency)}', style: TextStyle(color: color))
+              Text('Перерасход ${money(-s.remaining, currency, round: true)}', style: TextStyle(color: color))
             else
               Text(
-                'Осталось ${money(s.remaining, currency)}'
+                'Осталось ${money(s.remaining, currency, round: true)}'
                 '${s.dailyAllowance != null ? ' · ~${money(s.dailyAllowance, currency, round: true)} в день' : ''}',
                 style: text.bodySmall,
               ),
             if (s.forecastOver && s.level != BudgetLevel.over) ...[
               const SizedBox(height: 4),
               Text(
-                '⚠️ При таком темпе за месяц выйдет ${money(s.forecast, currency, round: true)}',
+                'При таком темпе за месяц выйдет ${money(s.forecast, currency, round: true)}',
                 style: text.bodySmall?.copyWith(color: levelColor(context, BudgetLevel.warning)),
               ),
             ],
@@ -270,7 +266,7 @@ class LeftoverCard extends ConsumerWidget {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('🎉 В $month вы уложились в лимит', style: Theme.of(context).textTheme.titleMedium),
+            Text('В $month вы уложились в лимит', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text('Осталось ${money(left.amount, household.currency, round: true)}. Отложите их, пока не потратились.'),
             const SizedBox(height: 12),
@@ -286,7 +282,8 @@ class LeftoverCard extends ConsumerWidget {
   }
 
   Future<void> _transfer(BuildContext context, WidgetRef ref, Leftover left, String currency) async {
-    final goals = await ref.read(goalsProvider.future);
+    final household = await ref.read(currentHouseholdProvider.future);
+    final goals = await ref.read(apiProvider).goals(household.id);
     if (!context.mounted) return;
     if (goals.isEmpty) {
       showError(context, 'Сначала создайте копилку на вкладке «Копилки»');
