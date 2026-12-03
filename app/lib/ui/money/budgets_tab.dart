@@ -1,0 +1,316 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../models/models.dart';
+import '../../state/auth.dart';
+import '../../state/data.dart';
+import '../widgets.dart';
+import 'dialogs.dart';
+
+Color levelColor(BuildContext context, BudgetLevel level) => switch (level) {
+      BudgetLevel.ok => const Color(0xFF2E9E5B),
+      BudgetLevel.warning => const Color(0xFFE0A100),
+      BudgetLevel.over => Theme.of(context).colorScheme.error,
+    };
+
+class BudgetsTab extends ConsumerWidget {
+  const BudgetsTab({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final household = ref.watch(currentHouseholdProvider).value;
+    final budgets = ref.watch(budgetsProvider);
+    final canManage = household?.myRole.canManage ?? false;
+    final currency = household?.currency ?? 'KZT';
+
+    return Scaffold(
+      floatingActionButton: canManage
+          ? FloatingActionButton.extended(
+              heroTag: 'budget',
+              onPressed: () => _create(context, ref, budgets.value),
+              icon: const Icon(Icons.add),
+              label: const Text('Лимит'),
+            )
+          : null,
+      body: budgets.when(
+        skipLoadingOnRefresh: true,
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(budgetsProvider)),
+        data: (b) => RefreshIndicator(
+          onRefresh: () => ref.refresh(budgetsProvider.future),
+          child: b.items.isEmpty
+              ? ListView(children: [
+                  const SizedBox(height: 60),
+                  EmptyView(
+                    icon: Icons.speed,
+                    title: 'Лимиты не заданы',
+                    subtitle: canManage
+                        ? 'Задайте, сколько семья готова тратить в месяц — на всё или на отдельные категории. '
+                            'Мы предупредим в Telegram на 80% и 100%.'
+                        : 'Лимиты настраивает владелец или администратор семьи.',
+                  ),
+                ])
+              : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
+                  const LeftoverCard(),
+                  Text(_monthTitle(b.month), style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  for (final s in b.items) ...[
+                    _BudgetCard(status: s, currency: currency, onTap: canManage ? () => _edit(context, ref, s) : null),
+                    const SizedBox(height: 12),
+                  ],
+                ]),
+        ),
+      ),
+    );
+  }
+
+  static String _monthTitle(String month) {
+    final parts = month.split('-');
+    final title = DateFormat('LLLL y', 'ru').format(DateTime(int.parse(parts[0]), int.parse(parts[1])));
+    return title[0].toUpperCase() + title.substring(1);
+  }
+
+  Future<void> _create(BuildContext context, WidgetRef ref, Budgets? current) async {
+    final categories = await ref.read(categoriesProvider.future);
+    if (!context.mounted) return;
+    final taken = {for (final s in current?.items ?? const <BudgetStatus>[]) s.categoryId};
+    final result = await showDialog<(int?, double)>(
+      context: context,
+      builder: (_) => _BudgetDialog(categories: categories, taken: taken),
+    );
+    if (result == null) return;
+    try {
+      final household = await ref.read(currentHouseholdProvider.future);
+      await ref.read(apiProvider).createBudget(household.id, result.$1, result.$2);
+      ref.invalidate(budgetsProvider);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _edit(BuildContext context, WidgetRef ref, BudgetStatus s) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.edit),
+            title: const Text('Изменить лимит'),
+            onTap: () => Navigator.pop(context, 'edit'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline),
+            title: const Text('Удалить лимит'),
+            onTap: () => Navigator.pop(context, 'delete'),
+          ),
+        ]),
+      ),
+    );
+    if (action == null || !context.mounted) return;
+    try {
+      final household = await ref.read(currentHouseholdProvider.future);
+      final api = ref.read(apiProvider);
+      if (action == 'delete') {
+        if (!context.mounted || !await confirm(context, 'Удалить лимит?', '«${s.categoryName}»', action: 'Удалить')) {
+          return;
+        }
+        await api.deleteBudget(household.id, s.id);
+      } else {
+        if (!context.mounted) return;
+        final limit = await askAmount(context, title: 'Лимит «${s.categoryName}»', hint: 'Сумма на месяц');
+        if (limit == null) return;
+        await api.updateBudget(household.id, s.id, limit);
+      }
+      ref.invalidate(budgetsProvider);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+}
+
+class _BudgetCard extends StatelessWidget {
+  const _BudgetCard({required this.status, required this.currency, this.onTap});
+  final BudgetStatus status;
+  final String currency;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = status;
+    final text = Theme.of(context).textTheme;
+    final color = levelColor(context, s.level);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(s.categoryName, style: text.titleMedium)),
+              Text('${s.percent.round()}%', style: text.titleMedium?.copyWith(color: color)),
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: (s.percent / 100).clamp(0, 1).toDouble(),
+                minHeight: 10,
+                color: color,
+                backgroundColor: color.withValues(alpha: 0.15),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('${money(s.spent, currency)} из ${money(s.limit, currency)}'),
+            if (s.level == BudgetLevel.over)
+              Text('Перерасход ${money(-s.remaining, currency)}', style: TextStyle(color: color))
+            else
+              Text(
+                'Осталось ${money(s.remaining, currency)}'
+                '${s.dailyAllowance != null ? ' · ~${money(s.dailyAllowance, currency, round: true)} в день' : ''}',
+                style: text.bodySmall,
+              ),
+            if (s.forecastOver && s.level != BudgetLevel.over) ...[
+              const SizedBox(height: 4),
+              Text(
+                '⚠️ При таком темпе за месяц выйдет ${money(s.forecast, currency, round: true)}',
+                style: text.bodySmall?.copyWith(color: levelColor(context, BudgetLevel.warning)),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _BudgetDialog extends StatefulWidget {
+  const _BudgetDialog({required this.categories, required this.taken});
+  final List<Category> categories;
+  final Set<int?> taken;
+
+  @override
+  State<_BudgetDialog> createState() => _BudgetDialogState();
+}
+
+class _BudgetDialogState extends State<_BudgetDialog> {
+  final _form = GlobalKey<FormState>();
+  final _amount = TextEditingController();
+  late int? _categoryId = widget.taken.contains(null) ? _firstFree() : null;
+
+  int? _firstFree() => widget.categories.where((c) => !widget.taken.contains(c.id)).firstOrNull?.id;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final byId = {for (final c in widget.categories) c.id: c};
+    String label(Category c) => c.parentId == null ? c.name : '   ${c.name}';
+    return AlertDialog(
+      title: const Text('Новый лимит'),
+      content: Form(
+        key: _form,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<int?>(
+            initialValue: _categoryId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'На что'),
+            items: [
+              if (!widget.taken.contains(null))
+                const DropdownMenuItem<int?>(value: null, child: Text('Все расходы')),
+              for (final c in widget.categories)
+                if (!widget.taken.contains(c.id) && (c.parentId == null || byId[c.parentId] != null))
+                  DropdownMenuItem<int?>(value: c.id, child: Text(label(c), overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) => setState(() => _categoryId = v),
+          ),
+          const SizedBox(height: 12),
+          AmountField(controller: _amount, label: 'Сумма на месяц'),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+        FilledButton(
+          onPressed: () {
+            if (_form.currentState!.validate()) Navigator.pop(context, (_categoryId, parseAmount(_amount.text)!));
+          },
+          child: const Text('Создать'),
+        ),
+      ],
+    );
+  }
+}
+
+const _monthsPrep = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре',
+  'ноябре', 'декабре'];
+
+/// «В ноябре вы уложились в лимит — отправьте остаток в копилку».
+class LeftoverCard extends ConsumerWidget {
+  const LeftoverCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final household = ref.watch(currentHouseholdProvider).value;
+    final left = ref.watch(leftoverProvider).value;
+    if (household == null || left == null || !left.canTransfer || !household.myRole.canAddReceipts) {
+      return const SizedBox.shrink();
+    }
+    final month = _monthsPrep[int.parse(left.month.split('-')[1]) - 1];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('🎉 В $month вы уложились в лимит', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text('Осталось ${money(left.amount, household.currency, round: true)}. Отложите их, пока не потратились.'),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => _transfer(context, ref, left, household.currency),
+              icon: const Icon(Icons.savings),
+              label: const Text('В копилку'),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _transfer(BuildContext context, WidgetRef ref, Leftover left, String currency) async {
+    final goals = await ref.read(goalsProvider.future);
+    if (!context.mounted) return;
+    if (goals.isEmpty) {
+      showError(context, 'Сначала создайте копилку на вкладке «Копилки»');
+      return;
+    }
+    final goalId = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('${money(left.amount, currency, round: true)} — в какую копилку?'),
+        children: [
+          for (final g in goals)
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, g.id), child: Text('${g.emoji} ${g.name}')),
+        ],
+      ),
+    );
+    if (goalId == null) return;
+    try {
+      final household = await ref.read(currentHouseholdProvider.future);
+      await ref.read(apiProvider).transferLeftover(household.id, left.month, goalId);
+      ref.invalidate(leftoverProvider);
+      ref.invalidate(goalsProvider);
+      if (context.mounted) showError(context, 'Готово! ${money(left.amount, currency, round: true)} в копилке');
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+}

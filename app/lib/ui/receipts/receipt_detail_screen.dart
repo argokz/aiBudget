@@ -1,0 +1,331 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/format.dart';
+import '../../models/models.dart';
+import '../../state/auth.dart';
+import '../../state/data.dart';
+import '../widgets.dart';
+
+class ReceiptDetailScreen extends ConsumerStatefulWidget {
+  const ReceiptDetailScreen({super.key, required this.receiptId});
+  final int receiptId;
+
+  @override
+  ConsumerState<ReceiptDetailScreen> createState() => _ReceiptDetailScreenState();
+}
+
+class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
+  Timer? _poll;
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  void _watchProcessing(Receipt r) {
+    if (r.status == ReceiptStatus.processing) {
+      _poll ??= Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => ref.invalidate(receiptProvider(widget.receiptId)),
+      );
+    } else if (_poll != null) {
+      _poll!.cancel();
+      _poll = null;
+      invalidateReceiptData(ref);
+    }
+  }
+
+  Future<void> _deleteReceipt(Receipt r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Удалить чек?'),
+        content: const Text('Покупки из этого чека исчезнут из аналитики.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Удалить')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final household = await ref.read(currentHouseholdProvider.future);
+      await ref.read(apiProvider).deleteReceipt(household.id, r.id);
+      invalidateReceiptData(ref);
+      if (mounted) context.go('/receipts');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _reprocess(Receipt r) async {
+    try {
+      final household = await ref.read(currentHouseholdProvider.future);
+      await ref.read(apiProvider).reprocessReceipt(household.id, r.id);
+      ref.invalidate(receiptProvider(widget.receiptId));
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final receipt = ref.watch(receiptProvider(widget.receiptId));
+    ref.listen(receiptProvider(widget.receiptId), (_, next) => next.whenData(_watchProcessing));
+    final r = receipt.value;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(r == null ? 'Чек' : 'Чек №${r.id}'),
+        actions: [
+          if (r != null && (r.status == ReceiptStatus.failed || r.status == ReceiptStatus.needsReview))
+            IconButton(tooltip: 'Распознать заново', icon: const Icon(Icons.refresh), onPressed: () => _reprocess(r)),
+          if (r != null)
+            IconButton(tooltip: 'Удалить', icon: const Icon(Icons.delete_outline), onPressed: () => _deleteReceipt(r)),
+        ],
+      ),
+      body: receipt.when(
+        skipLoadingOnRefresh: true,
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(receiptProvider(widget.receiptId))),
+        data: (r) => r.status == ReceiptStatus.processing
+            ? const EmptyView(
+                icon: Icons.hourglass_top,
+                title: 'Распознаём чек…',
+                subtitle: 'Обычно это занимает 10–30 секунд. Можно закрыть экран — чек появится в ленте.',
+              )
+            : _ReceiptBody(r),
+      ),
+    );
+  }
+}
+
+class _ReceiptBody extends ConsumerWidget {
+  const _ReceiptBody(this.r);
+  final Receipt r;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final categories = {for (final c in ref.watch(categoriesProvider).value ?? const <Category>[]) c.id: c};
+    final n = _nutrition(r.items);
+
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      if (r.status == ReceiptStatus.failed)
+        _Banner(icon: Icons.error_outline, text: r.error ?? 'Не удалось распознать чек', error: true),
+      if (r.status == ReceiptStatus.needsReview && r.reviewNote != null)
+        _Banner(icon: Icons.rule, text: r.reviewNote!),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(r.store?.title ?? 'Магазин не определён', style: text.titleLarge),
+            if (r.store?.address != null) Text(r.store!.address!, style: text.bodySmall),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: Text(dateTime(r.date))),
+              Text(money(r.total, r.currency), style: text.headlineSmall),
+            ]),
+          ]),
+        ),
+      ),
+      if (n.kcal > 0) ...[
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              _Macro('ккал', n.kcal),
+              _Macro('белки, г', n.protein),
+              _Macro('жиры, г', n.fat),
+              _Macro('углев., г', n.carbs),
+            ]),
+          ),
+        ),
+      ],
+      const SizedBox(height: 12),
+      Text('Позиции (${r.items.length})', style: text.titleMedium),
+      const SizedBox(height: 4),
+      for (final item in r.items)
+        _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
+    ]);
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({required this.icon, required this.text, this.error = false});
+  final IconData icon;
+  final String text;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: error ? scheme.errorContainer : scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(12),
+        child: ListTile(leading: Icon(icon), title: Text(text)),
+      ),
+    );
+  }
+}
+
+class _Macro extends StatelessWidget {
+  const _Macro(this.label, this.value);
+  final String label;
+  final double value;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Text(value.round().toString(), style: Theme.of(context).textTheme.titleLarge),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ]);
+}
+
+({double kcal, double protein, double fat, double carbs}) _nutrition(List<ReceiptItem> items) {
+  double kcal = 0, protein = 0, fat = 0, carbs = 0;
+  for (final i in items) {
+    final p = i.product;
+    if (p == null || !p.isFood || p.kcal == null) continue;
+    final grams = i.unit == 'kg' || i.unit == 'l' ? i.quantity * 1000 : i.quantity * (p.netWeightG ?? 0);
+    kcal += grams * p.kcal! / 100;
+    protein += grams * (p.protein ?? 0) / 100;
+    fat += grams * (p.fat ?? 0) / 100;
+    carbs += grams * (p.carbs ?? 0) / 100;
+  }
+  return (kcal: kcal, protein: protein, fat: fat, carbs: carbs);
+}
+
+class _ItemTile extends ConsumerWidget {
+  const _ItemTile({required this.receipt, required this.item, this.category});
+  final Receipt receipt;
+  final ReceiptItem item;
+  final Category? category;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final health = item.product?.healthScore;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(item.product?.name ?? item.rawName),
+      subtitle: Text([
+        '${qty(item.quantity)} ${item.unitLabel}',
+        if (category != null) category!.name,
+        if (item.isImpulse) '⚡ спонтанно',
+        if (item.planned == false) '🛒 не из списка',
+        if (health != null && health <= 2) '🍩 вредно',
+      ].join(' · ')),
+      trailing: Text(money(item.total, receipt.currency)),
+      onTap: () => _editItem(context, ref),
+    );
+  }
+
+  Future<void> _editItem(BuildContext context, WidgetRef ref) async {
+    final changes = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ItemEditor(item: item),
+    );
+    if (changes == null || changes.isEmpty) return;
+    try {
+      final household = await ref.read(currentHouseholdProvider.future);
+      final api = ref.read(apiProvider);
+      if (changes['delete'] == true) {
+        await api.deleteItem(household.id, receipt.id, item.id);
+      } else {
+        await api.updateItem(household.id, receipt.id, item.id, changes);
+      }
+      ref.invalidate(receiptProvider(receipt.id));
+      invalidateReceiptData(ref);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+}
+
+class _ItemEditor extends ConsumerStatefulWidget {
+  const _ItemEditor({required this.item});
+  final ReceiptItem item;
+
+  @override
+  ConsumerState<_ItemEditor> createState() => _ItemEditorState();
+}
+
+class _ItemEditorState extends ConsumerState<_ItemEditor> {
+  late final _name = TextEditingController(text: widget.item.rawName);
+  late final _total = TextEditingController(text: widget.item.total.toString());
+  late int? _categoryId = widget.item.categoryId;
+  late bool _impulse = widget.item.isImpulse;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _total.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final i = widget.item;
+    final total = double.tryParse(_total.text.replaceAll(',', '.').replaceAll(' ', ''));
+    Navigator.pop(context, <String, dynamic>{
+      if (_name.text.trim() != i.rawName && _name.text.trim().isNotEmpty) 'raw_name': _name.text.trim(),
+      if (total != null && total != i.total) 'total': total,
+      if (_categoryId != i.categoryId) 'category_id': _categoryId,
+      if (_impulse != i.isImpulse) 'is_impulse': _impulse,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = ref.watch(categoriesProvider).value ?? const <Category>[];
+    final byId = {for (final c in categories) c.id: c};
+    String label(Category c) => c.parentId == null ? c.name : '${byId[c.parentId]?.name ?? ''} › ${c.name}';
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(controller: _name, decoration: const InputDecoration(labelText: 'Название')),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _total,
+          decoration: const InputDecoration(labelText: 'Сумма'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          initialValue: _categoryId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Категория'),
+          items: [for (final c in categories) DropdownMenuItem(value: c.id, child: Text(label(c)))],
+          onChanged: (v) => setState(() => _categoryId = v),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Спонтанная покупка'),
+          value: _impulse,
+          onChanged: (v) => setState(() => _impulse = v),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          TextButton.icon(
+            onPressed: () => Navigator.pop(context, <String, dynamic>{'delete': true}),
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Удалить позицию'),
+          ),
+          const Spacer(),
+          FilledButton(onPressed: _save, child: const Text('Сохранить')),
+        ]),
+      ]),
+    );
+  }
+}

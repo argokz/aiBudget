@@ -1,0 +1,255 @@
+import 'package:dio/dio.dart';
+
+import '../models/models.dart';
+
+class ApiException implements Exception {
+  ApiException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => message;
+}
+
+/// HTTP-клиент бэкенда. Токен хранится в памяти; сохранением занимается AuthNotifier.
+class ApiClient {
+  ApiClient(String baseUrl, {Dio? dio, this.onUnauthorized})
+      : dio = dio ??
+            Dio(BaseOptions(
+              baseUrl: baseUrl,
+              connectTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 60),
+            )) {
+    this.dio.interceptors.add(InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (token != null) options.headers['Authorization'] = 'Bearer $token';
+            handler.next(options);
+          },
+          onError: (e, handler) {
+            if (e.response?.statusCode == 401 && token != null) onUnauthorized?.call();
+            handler.next(e);
+          },
+        ));
+  }
+
+  final Dio dio;
+  String? token;
+  void Function()? onUnauthorized;
+
+  Future<T> _call<T>(Future<Response<dynamic>> Function() request, T Function(dynamic data) parse) async {
+    try {
+      final response = await request();
+      return parse(response.data);
+    } on DioException catch (e) {
+      throw ApiException(_message(e), statusCode: e.response?.statusCode);
+    }
+  }
+
+  static String _message(DioException e) {
+    final data = e.response?.data;
+    if (data is Map && data['detail'] != null) {
+      final detail = data['detail'];
+      if (detail is String) return detail;
+      if (detail is List && detail.isNotEmpty) {
+        final first = detail.first;
+        if (first is Map && first['msg'] != null) return 'Проверьте данные: ${first['msg']}';
+      }
+    }
+    return switch (e.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.connectionError =>
+        'Нет связи с сервером',
+      DioExceptionType.receiveTimeout => 'Сервер долго не отвечает',
+      _ => 'Ошибка сервера (${e.response?.statusCode ?? '—'})',
+    };
+  }
+
+  // ---- auth ----
+  Future<String> login(String email, String password) => _call(
+      () => dio.post('/auth/login', data: {'email': email, 'password': password}),
+      (d) => d['access_token'] as String);
+
+  Future<String> register(String email, String password, String name) => _call(
+      () => dio.post('/auth/register', data: {'email': email, 'password': password, 'name': name}),
+      (d) => d['access_token'] as String);
+
+  Future<User> me() => _call(() => dio.get('/auth/me'), (d) => User.fromJson(d as Map<String, dynamic>));
+
+  // ---- households ----
+  Future<List<Household>> households() => _call(() => dio.get('/households'),
+      (d) => [for (final h in d as List) Household.fromJson(h as Map<String, dynamic>)]);
+
+  Future<Household> createHousehold(String name, {String currency = 'KZT', String country = 'KZ'}) => _call(
+      () => dio.post('/households', data: {'name': name, 'currency': currency, 'country': country}),
+      (d) => Household.fromJson(d as Map<String, dynamic>));
+
+  Future<Household> joinHousehold(String code) => _call(
+      () => dio.post('/households/join/${Uri.encodeComponent(code.trim())}'),
+      (d) => Household.fromJson(d as Map<String, dynamic>));
+
+  Future<Invite> createInvite(int householdId, Role role) => _call(
+      () => dio.post('/households/$householdId/invites', data: {'role': role.name}),
+      (d) => Invite.fromJson(d as Map<String, dynamic>));
+
+  Future<void> changeRole(int householdId, int userId, Role role) =>
+      _call(() => dio.patch('/households/$householdId/members/$userId', data: {'role': role.name}), (_) {});
+
+  Future<void> removeMember(int householdId, int userId) =>
+      _call(() => dio.delete('/households/$householdId/members/$userId'), (_) {});
+
+  // ---- receipts ----
+  Future<Receipt> uploadReceipt(int householdId, List<int> bytes, String filename, {double? lat, double? lon}) =>
+      _call(
+        () => dio.post(
+          '/households/$householdId/receipts',
+          data: FormData.fromMap({
+            'file': MultipartFile.fromBytes(bytes, filename: filename),
+            'lat': ?lat?.toString(),
+            'lon': ?lon?.toString(),
+          }),
+        ),
+        (d) => Receipt.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<Receipt> submitQr(int householdId, String qrText, {double? lat, double? lon}) => _call(
+      () => dio.post('/households/$householdId/receipts/qr', data: {'qr_text': qrText, 'lat': lat, 'lon': lon}),
+      (d) => Receipt.fromJson(d as Map<String, dynamic>));
+
+  Future<List<Receipt>> receipts(int householdId, {int limit = 50, int offset = 0}) => _call(
+      () => dio.get('/households/$householdId/receipts', queryParameters: {'limit': limit, 'offset': offset}),
+      (d) => [for (final r in d as List) Receipt.fromJson(r as Map<String, dynamic>)]);
+
+  Future<Receipt> receipt(int householdId, int receiptId) => _call(
+      () => dio.get('/households/$householdId/receipts/$receiptId'),
+      (d) => Receipt.fromJson(d as Map<String, dynamic>));
+
+  Future<void> deleteReceipt(int householdId, int receiptId) =>
+      _call(() => dio.delete('/households/$householdId/receipts/$receiptId'), (_) {});
+
+  Future<Receipt> reprocessReceipt(int householdId, int receiptId) => _call(
+      () => dio.post('/households/$householdId/receipts/$receiptId/reprocess'),
+      (d) => Receipt.fromJson(d as Map<String, dynamic>));
+
+  Future<Receipt> updateItem(int householdId, int receiptId, int itemId, Map<String, dynamic> changes) => _call(
+      () => dio.patch('/households/$householdId/receipts/$receiptId/items/$itemId', data: changes),
+      (d) => Receipt.fromJson(d as Map<String, dynamic>));
+
+  Future<Receipt> deleteItem(int householdId, int receiptId, int itemId) => _call(
+      () => dio.delete('/households/$householdId/receipts/$receiptId/items/$itemId'),
+      (d) => Receipt.fromJson(d as Map<String, dynamic>));
+
+  // ---- справочники и аналитика ----
+  Future<List<Category>> categories() => _call(() => dio.get('/categories'),
+      (d) => [for (final c in d as List) Category.fromJson(c as Map<String, dynamic>)]);
+
+  Future<Summary> summary(int householdId, DateTime from, DateTime to) => _call(
+      () => dio.get('/households/$householdId/analytics/summary',
+          queryParameters: {'date_from': from.toUtc().toIso8601String(), 'date_to': to.toUtc().toIso8601String()}),
+      (d) => Summary.fromJson(d as Map<String, dynamic>));
+
+  Future<List<SeriesPoint>> timeseries(int householdId, DateTime from, DateTime to, String granularity) => _call(
+      () => dio.get('/households/$householdId/analytics/timeseries', queryParameters: {
+            'date_from': from.toUtc().toIso8601String(),
+            'date_to': to.toUtc().toIso8601String(),
+            'granularity': granularity,
+          }),
+      (d) => [for (final p in d as List) SeriesPoint.fromJson(p as Map<String, dynamic>)]);
+
+  // ---- лимиты ----
+  Future<Budgets> budgets(int householdId, {String? month}) => _call(
+      () => dio.get('/households/$householdId/budgets', queryParameters: {'month': ?month}),
+      (d) => Budgets.fromJson(d as Map<String, dynamic>));
+
+  Future<Budgets> createBudget(int householdId, int? categoryId, double limit) => _call(
+      () => dio.post('/households/$householdId/budgets', data: {'category_id': categoryId, 'monthly_limit': limit}),
+      (d) => Budgets.fromJson(d as Map<String, dynamic>));
+
+  Future<Budgets> updateBudget(int householdId, int budgetId, double limit) => _call(
+      () => dio.patch('/households/$householdId/budgets/$budgetId', data: {'monthly_limit': limit}),
+      (d) => Budgets.fromJson(d as Map<String, dynamic>));
+
+  Future<void> deleteBudget(int householdId, int budgetId) =>
+      _call(() => dio.delete('/households/$householdId/budgets/$budgetId'), (_) {});
+
+  // ---- копилки ----
+  Future<List<Goal>> goals(int householdId) => _call(() => dio.get('/households/$householdId/goals'),
+      (d) => [for (final g in d as List) Goal.fromJson(g as Map<String, dynamic>)]);
+
+  Future<Goal> createGoal(int householdId, {required String name, required String emoji, required double target, DateTime? deadline}) =>
+      _call(
+        () => dio.post('/households/$householdId/goals', data: {
+          'name': name,
+          'emoji': emoji,
+          'target_amount': target,
+          'deadline': ?deadline?.toIso8601String().substring(0, 10),
+        }),
+        (d) => Goal.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<Goal> updateGoal(int householdId, int goalId, Map<String, dynamic> changes) => _call(
+      () => dio.patch('/households/$householdId/goals/$goalId', data: changes),
+      (d) => Goal.fromJson(d as Map<String, dynamic>));
+
+  Future<void> deleteGoal(int householdId, int goalId) =>
+      _call(() => dio.delete('/households/$householdId/goals/$goalId'), (_) {});
+
+  Future<Goal> contribute(int householdId, int goalId, double amount, {String? note}) => _call(
+      () => dio.post('/households/$householdId/goals/$goalId/contributions', data: {'amount': amount, 'note': ?note}),
+      (d) => Goal.fromJson(d as Map<String, dynamic>));
+
+  // ---- список желаний ----
+  Future<Wishlist> wishlist(int householdId) => _call(
+      () => dio.get('/households/$householdId/wishlist'), (d) => Wishlist.fromJson(d as Map<String, dynamic>));
+
+  Future<Wish> addWish(int householdId, String title, double price, int coolOffHours) => _call(
+      () => dio.post('/households/$householdId/wishlist',
+          data: {'title': title, 'price': price, 'cool_off_hours': coolOffHours}),
+      (d) => Wish.fromJson(d as Map<String, dynamic>));
+
+  Future<Wish> decideWish(int householdId, int wishId, WishDecision decision, {int? goalId, bool force = false}) =>
+      _call(
+        () => dio.post('/households/$householdId/wishlist/$wishId/decision',
+            data: {'decision': decision.name, 'goal_id': goalId, 'force': force}),
+        (d) => Wish.fromJson(d as Map<String, dynamic>),
+      );
+
+  Future<void> deleteWish(int householdId, int wishId) =>
+      _call(() => dio.delete('/households/$householdId/wishlist/$wishId'), (_) {});
+
+  // ---- список покупок ----
+  Future<List<ShoppingItem>> shoppingList(int householdId) => _call(
+      () => dio.get('/households/$householdId/shopping-list'),
+      (d) => [for (final i in d as List) ShoppingItem.fromJson(i as Map<String, dynamic>)]);
+
+  Future<List<ShoppingItem>> addShopping(int householdId, String text) => _call(
+      () => dio.post('/households/$householdId/shopping-list', data: {'titles': [text]}),
+      (d) => [for (final i in d as List) ShoppingItem.fromJson(i as Map<String, dynamic>)]);
+
+  Future<List<ShoppingItem>> checkShopping(int householdId, int itemId, bool checked) => _call(
+      () => dio.patch('/households/$householdId/shopping-list/$itemId', data: {'checked': checked}),
+      (d) => [for (final i in d as List) ShoppingItem.fromJson(i as Map<String, dynamic>)]);
+
+  Future<void> deleteShopping(int householdId, int itemId) =>
+      _call(() => dio.delete('/households/$householdId/shopping-list/$itemId'), (_) {});
+
+  Future<void> clearCheckedShopping(int householdId) =>
+      _call(() => dio.post('/households/$householdId/shopping-list/clear-checked'), (_) {});
+
+  // ---- остаток лимита ----
+  Future<Leftover> leftover(int householdId) => _call(
+      () => dio.get('/households/$householdId/budgets/leftover'), (d) => Leftover.fromJson(d as Map<String, dynamic>));
+
+  Future<Leftover> transferLeftover(int householdId, String month, int goalId) => _call(
+      () => dio.post('/households/$householdId/budgets/leftover', data: {'month': month, 'goal_id': goalId}),
+      (d) => Leftover.fromJson(d as Map<String, dynamic>));
+
+  // ---- отчёты ----
+  Future<List<WeeklyReport>> reports(int householdId) => _call(
+      () => dio.get('/households/$householdId/reports', queryParameters: {'limit': 4}),
+      (d) => [for (final r in d as List) WeeklyReport.fromJson(r as Map<String, dynamic>)]);
+
+  Future<WeeklyReport> weeklyReport(int householdId) => _call(
+      () => dio.post('/households/$householdId/reports/weekly',
+          options: Options(receiveTimeout: const Duration(minutes: 3))),
+      (d) => WeeklyReport.fromJson(d as Map<String, dynamic>));
+}

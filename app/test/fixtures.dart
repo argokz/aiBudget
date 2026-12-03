@@ -1,0 +1,277 @@
+import 'package:aibudget/core/api_client.dart';
+import 'package:aibudget/models/models.dart';
+import 'package:aibudget/state/auth.dart';
+
+Map<String, dynamic> householdJson({String role = 'owner'}) => {
+      'id': 1,
+      'name': 'Семья',
+      'currency': 'KZT',
+      'country': 'KZ',
+      'my_role': role,
+      'members': [
+        {'user_id': 10, 'name': 'Айгерим', 'role': role},
+      ],
+    };
+
+Map<String, dynamic> receiptJson({String status = 'done', int id = 5}) => {
+      'id': id,
+      'household_id': 1,
+      'user_id': 10,
+      'status': status,
+      'source': 'vision',
+      'purchased_at': '2026-11-30T18:42:00+05:00',
+      'total': '4370.00',
+      'currency': 'KZT',
+      'country': 'KZ',
+      'store': {'id': 3, 'name': 'ТОО Magnum', 'chain': 'Magnum', 'address': 'Алматы, Абая 150', 'lat': 43.2, 'lon': 76.9},
+      'error': null,
+      'review_note': status == 'needs_review' ? 'Сумма не совпадает' : null,
+      'created_at': '2026-11-30T13:43:00Z',
+      'items': [
+        {
+          'id': 1, 'position': 0, 'raw_name': 'МОЛОКО 3.2% 1Л', 'quantity': '2.000', 'unit': 'pcs',
+          'unit_price': '650.00', 'total': '1300.00', 'category_id': 2, 'is_impulse': false,
+          'product': {
+            'id': 1, 'name': 'Молоко 3.2% 1 л', 'generic_name': 'молоко', 'brand': null, 'is_food': true,
+            'net_weight_g': 1000, 'kcal_100g': 58, 'protein_100g': 3, 'fat_100g': 3.2, 'carbs_100g': 4.7,
+            'health_score': 4, 'unhealthy_reasons': <String>[],
+          },
+        },
+        {
+          'id': 2, 'position': 1, 'raw_name': 'ШОКОЛАД 85Г', 'quantity': '2.000', 'unit': 'pcs',
+          'unit_price': '500.00', 'total': '1000.00', 'category_id': 14, 'is_impulse': true,
+          'product': {
+            'id': 2, 'name': 'Шоколад 85 г', 'generic_name': 'шоколад', 'brand': null, 'is_food': true,
+            'net_weight_g': 85, 'kcal_100g': 540, 'protein_100g': 6, 'fat_100g': 30, 'carbs_100g': 58,
+            'health_score': 1, 'unhealthy_reasons': ['sugar'],
+          },
+        },
+      ],
+    };
+
+Map<String, dynamic> summaryJson() => {
+      'total': '4370.00',
+      'receipts': 1,
+      'avg_receipt': '4370.00',
+      'impulse_total': '1000.00',
+      'unplanned_total': '2800.00',
+      'by_category': [
+        {'key': 'food', 'name': 'Продукты', 'amount': '3370.00', 'share': 0.77},
+        {'key': 'gifts', 'name': 'Подарки', 'amount': '1000.00', 'share': 0.23},
+      ],
+      'by_subcategory': <Map<String, dynamic>>[],
+      'by_member': [
+        {'key': 10, 'name': 'Айгерим', 'amount': '4370.00', 'share': 1.0},
+      ],
+      'by_store': [
+        {'key': 3, 'name': 'ТОО Magnum', 'amount': '4370.00', 'share': 1.0},
+      ],
+      'nutrition': {
+        'kcal': 4108.4, 'protein_g': 200.1, 'fat_g': 150, 'carbs_g': 300, 'sugar_g': 90, 'unhealthy_amount': '1000.00',
+      },
+    };
+
+/// Подменённый бэкенд для виджет-тестов.
+class FakeApi extends ApiClient {
+  FakeApi({this.receiptList = const [], this.validPassword = 'password123'}) : super('http://fake');
+
+  List<Map<String, dynamic>> receiptList;
+  final String validPassword;
+  final calls = <String>[];
+
+  @override
+  Future<String> login(String email, String password) async {
+    calls.add('login');
+    if (password != validPassword) throw ApiException('Неверный email или пароль', statusCode: 401);
+    return 'token';
+  }
+
+  @override
+  Future<User> me() async => User(id: 10, email: 'a@b.kz', name: 'Айгерим');
+
+  @override
+  Future<List<Household>> households() async => [Household.fromJson(householdJson())];
+
+  @override
+  Future<List<Receipt>> receipts(int householdId, {int limit = 50, int offset = 0}) async =>
+      [for (final r in receiptList) Receipt.fromJson(r)];
+
+  @override
+  Future<Receipt> receipt(int householdId, int receiptId) async =>
+      Receipt.fromJson(receiptList.firstWhere((r) => r['id'] == receiptId));
+
+  @override
+  Future<List<Category>> categories() async => [
+        Category(id: 1, slug: 'food', name: 'Продукты', isFood: true),
+        Category(id: 2, slug: 'food.dairy', parentId: 1, name: 'Молочные продукты и яйца', isFood: true),
+        Category(id: 14, slug: 'food.sweets', parentId: 1, name: 'Сладости и десерты', isFood: true),
+      ];
+
+  @override
+  Future<Summary> summary(int householdId, DateTime from, DateTime to) async => Summary.fromJson(summaryJson());
+
+  // ---- деньги ----
+  final decisions = <(int, WishDecision, int?)>[];
+  final contributions = <(int, double)>[];
+
+  @override
+  Future<Budgets> budgets(int householdId, {String? month}) async => Budgets.fromJson({
+        'month': '2026-12',
+        'budgets': [
+          budgetJson(1, 'Все расходы', null, limit: '300000', spent: '120000', level: 'ok', percent: 40),
+          budgetJson(2, 'Продукты', 1, limit: '80000', spent: '70000', level: 'warning', percent: 87.5, forecastOver: true),
+          budgetJson(3, 'Кафе, рестораны, доставка', 20, limit: '20000', spent: '26000', level: 'over', percent: 130),
+        ],
+      });
+
+  @override
+  Future<List<Goal>> goals(int householdId) async => [Goal.fromJson(goalJson())];
+
+  @override
+  Future<Goal> contribute(int householdId, int goalId, double amount, {String? note}) async {
+    contributions.add((goalId, amount));
+    return Goal.fromJson(goalJson());
+  }
+
+  @override
+  Future<Wishlist> wishlist(int householdId) async => Wishlist.fromJson({
+        'items': [
+          wishJson(1, 'Наушники', '25000', createdHoursAgo: 2),
+          wishJson(2, 'Кроссовки', '40000', createdHoursAgo: 30),
+          wishJson(3, 'Кофемашина', '90000', createdHoursAgo: 100, decision: 'refused'),
+        ],
+        'saved_by_refusals': '90000.00',
+      });
+
+  @override
+  Future<Wish> decideWish(int householdId, int wishId, WishDecision decision, {int? goalId, bool force = false}) async {
+    decisions.add((wishId, decision, goalId));
+    return Wish.fromJson(wishJson(wishId, 'x', '1', createdHoursAgo: 30, decision: decision.name));
+  }
+
+  // ---- список покупок, остаток, отчёт ----
+  final shopping = <ShoppingItem>[
+    ShoppingItem(id: 1, title: 'молоко', checked: false),
+    ShoppingItem(id: 2, title: 'хлеб', checked: true, boughtInReceipt: 5),
+  ];
+  final transfers = <(String, int)>[];
+  WeeklyReport? report;
+  int reportCalls = 0;
+
+  @override
+  Future<List<ShoppingItem>> shoppingList(int householdId) async => List.of(shopping);
+
+  @override
+  Future<List<ShoppingItem>> addShopping(int householdId, String text) async {
+    for (final t in text.split(',')) {
+      shopping.add(ShoppingItem(id: shopping.length + 1, title: t.trim(), checked: false));
+    }
+    return shopping;
+  }
+
+  @override
+  Future<List<ShoppingItem>> checkShopping(int householdId, int itemId, bool checked) async {
+    final i = shopping.indexWhere((s) => s.id == itemId);
+    shopping[i] = ShoppingItem(id: itemId, title: shopping[i].title, checked: checked);
+    return shopping;
+  }
+
+  @override
+  Future<Leftover> leftover(int householdId) async =>
+      Leftover(month: '2026-11', amount: 23000, transferred: transfers.isEmpty ? null : 23000);
+
+  @override
+  Future<Leftover> transferLeftover(int householdId, String month, int goalId) async {
+    transfers.add((month, goalId));
+    return Leftover(month: month, amount: 23000, transferred: 23000, goalId: goalId);
+  }
+
+  @override
+  Future<List<WeeklyReport>> reports(int householdId) async => [?report];
+
+  @override
+  Future<WeeklyReport> weeklyReport(int householdId) async {
+    reportCalls++;
+    return report = WeeklyReport(
+      id: 1,
+      title: '23–29 ноября',
+      ai: true,
+      headline: 'Сладкое подорожало вашему бюджету',
+      summary: 'Потратили 49 000 ₸.',
+      insights: [Insight(title: 'Сладости', text: 'Покупайте реже.', saving: 6000)],
+      tip: 'Составляйте список.',
+    );
+  }
+
+  @override
+  Future<List<SeriesPoint>> timeseries(int householdId, DateTime from, DateTime to, String granularity) async =>
+      [SeriesPoint('2026-11-29', 1000), SeriesPoint('2026-11-30', 3370)];
+}
+
+class MemoryTokenStorage implements TokenStorage {
+  MemoryTokenStorage([this.token]);
+  String? token;
+
+  @override
+  Future<String?> read() async => token;
+  @override
+  Future<void> write(String token) async => this.token = token;
+  @override
+  Future<void> clear() async => token = null;
+}
+
+Map<String, dynamic> budgetJson(int id, String name, int? categoryId,
+        {required String limit, required String spent, required String level, required double percent,
+        bool forecastOver = false}) =>
+    {
+      'id': id,
+      'category_id': categoryId,
+      'category_slug': null,
+      'category_name': name,
+      'limit': limit,
+      'spent': spent,
+      'remaining': (double.parse(limit) - double.parse(spent)).toStringAsFixed(2),
+      'percent': percent,
+      'level': level,
+      'forecast': forecastOver ? '95000.00' : spent,
+      'forecast_over': forecastOver,
+      'daily_allowance': level == 'over' ? '0.00' : '450.00',
+    };
+
+Map<String, dynamic> goalJson() => {
+      'id': 7,
+      'name': 'Отпуск',
+      'emoji': '🏖',
+      'target_amount': '500000.00',
+      'deadline': '2027-06-01',
+      'archived': false,
+      'achieved_at': null,
+      'created_at': '2026-11-01T00:00:00Z',
+      'saved': '100000.00',
+      'remaining': '400000.00',
+      'percent': 20.0,
+      'monthly_needed': '66667',
+      'monthly_pace': '100000.00',
+      'eta': '2027-03-01',
+      'on_track': true,
+      'recent': [
+        {'id': 1, 'user_id': 10, 'amount': '100000.00', 'source': 'manual', 'note': null, 'created_at': '2026-11-02T00:00:00Z'},
+      ],
+    };
+
+Map<String, dynamic> wishJson(int id, String title, String price, {required int createdHoursAgo, String? decision}) {
+  final created = DateTime.now().toUtc().subtract(Duration(hours: createdHoursAgo));
+  return {
+    'id': id,
+    'user_id': 10,
+    'title': title,
+    'price': price,
+    'category_id': null,
+    'cool_off_hours': 24,
+    'created_at': created.toIso8601String(),
+    'ready_at': created.add(const Duration(hours: 24)).toIso8601String(),
+    'decision': decision,
+    'decided_at': null,
+    'goal_id': null,
+  };
+}

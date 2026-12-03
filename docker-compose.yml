@@ -1,0 +1,57 @@
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+asyncpg://aibudget:aibudget@db:5432/aibudget
+    REDIS_URL: redis://redis:6379
+    STORAGE_DIR: /data/receipts
+  volumes:
+    - receipts:/data/receipts
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: aibudget
+      POSTGRES_PASSWORD: aibudget
+      POSTGRES_DB: aibudget
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aibudget"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *backend
+    command: arq app.workers.tasks.WorkerSettings
+    depends_on:
+      api:
+        condition: service_started
+
+  bot:
+    <<: *backend
+    command: python -m app.bot.main
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  pgdata:
+  receipts:
