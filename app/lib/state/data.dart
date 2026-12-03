@@ -135,3 +135,39 @@ final reportsProvider = FutureProvider<List<WeeklyReport>>((ref) async {
   final household = await ref.watch(currentHouseholdProvider.future);
   return ref.read(apiProvider).reports(household.id);
 });
+
+// ---------------- Здоровье (личное) ----------------
+
+final healthProfileProvider = FutureProvider<HealthProfile>((ref) async {
+  await ref.watch(authProvider.future);
+  return ref.read(apiProvider).healthProfile();
+});
+
+final weightHistoryProvider = FutureProvider<List<WeightPoint>>((ref) async {
+  await ref.watch(authProvider.future);
+  return ref.read(apiProvider).weightHistory();
+});
+
+class SelectedDay extends Notifier<DateTime?> {
+  @override
+  DateTime? build() => null; // null — сегодня (по времени сервера/семьи)
+
+  void set(DateTime? day) => state = day;
+}
+
+final diaryDayProvider = NotifierProvider<SelectedDay, DateTime?>(SelectedDay.new);
+
+final diaryProvider = FutureProvider<DiaryDay>((ref) async {
+  await ref.watch(authProvider.future);
+  return ref.read(apiProvider).diary(day: ref.watch(diaryDayProvider));
+});
+
+final pantryProvider = FutureProvider<List<PantryItem>>((ref) async {
+  final household = await ref.watch(currentHouseholdProvider.future);
+  return ref.read(apiProvider).pantry(household.id);
+});
+
+final recipesProvider = FutureProvider<Recipes>((ref) async {
+  final household = await ref.watch(currentHouseholdProvider.future);
+  return ref.read(apiProvider).recipes(household.id);
+});

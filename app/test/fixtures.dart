@@ -203,6 +203,90 @@ class FakeApi extends ApiClient {
     );
   }
 
+  // ---- здоровье ----
+  final food = <FoodEntry>[
+    FoodEntry(id: 1, meal: MealType.breakfast, title: 'Овсянка', grams: 250, kcal: 300, protein: 10, fat: 6, carbs: 50),
+  ];
+  final savedProfiles = <Map<String, dynamic>>[];
+  int recipeCalls = 0;
+
+  Targets targets({bool ready = true}) => Targets(
+        ready: ready,
+        missing: ready ? const [] : const ['рост'],
+        bmi: ready ? 26.4 : null,
+        bmiCategory: ready ? 'избыточный вес' : null,
+        tdee: ready ? 1953 : null,
+        goal: WeightGoal.lose,
+        kcal: ready ? 1560 : null,
+        protein: ready ? 115 : null,
+        fat: ready ? 52 : null,
+        carbs: ready ? 158 : null,
+        weeksToTarget: ready ? 34 : null,
+        warnings: ready ? const ['Темп снижен до безопасного: около 0.4 кг в неделю.'] : const [],
+        disclaimer: 'Расчёт — ориентир, не медицинская рекомендация.',
+      );
+
+  DiaryDay _day() => DiaryDay(
+        day: DateTime.now(),
+        entries: List.of(food),
+        kcal: food.fold(0, (s, e) => s + e.kcal),
+        protein: food.fold(0, (s, e) => s + e.protein),
+        fat: food.fold(0, (s, e) => s + e.fat),
+        carbs: food.fold(0, (s, e) => s + e.carbs),
+        targets: targets(),
+      );
+
+  @override
+  Future<DiaryDay> diary({DateTime? day}) async => _day();
+
+  @override
+  Future<FoodEstimate> estimateText(String text) async => FoodEstimate(
+        isFood: true,
+        items: [
+          EstimatedFood(title: 'Плов', grams: 350, kcal: 600, protein: 20, fat: 25, carbs: 70),
+          EstimatedFood(title: 'Чай с сахаром', grams: 250, kcal: 40, carbs: 10),
+        ],
+        confidence: 'medium',
+        note: 'Обычная тарелка',
+      );
+
+  @override
+  Future<DiaryDay> addFood(EstimatedFood item, {MealType? meal, DateTime? day, String source = 'ai'}) async {
+    food.add(FoodEntry(id: food.length + 1, meal: MealType.lunch, title: item.title, grams: item.grams,
+        kcal: item.kcal, protein: item.protein, fat: item.fat, carbs: item.carbs));
+    return _day();
+  }
+
+  @override
+  Future<HealthProfile> healthProfile() async => HealthProfile(
+        sex: 'female', birthYear: 1992, heightCm: 165, activity: ActivityLevel.light, goal: WeightGoal.lose,
+        targetWeightKg: 60, paceKgWeek: 0.5, tipsEnabled: true, weightKg: 72, targets: targets());
+
+  @override
+  Future<HealthProfile> saveHealthProfile(Map<String, dynamic> body) async {
+    savedProfiles.add(body);
+    return healthProfile();
+  }
+
+  @override
+  Future<List<WeightPoint>> weightHistory() async =>
+      [WeightPoint(DateTime(2026, 11, 1), 73.2), WeightPoint(DateTime(2026, 11, 15), 72.6), WeightPoint(DateTime(2026, 12, 1), 72)];
+
+  @override
+  Future<Recipes> recipes(int householdId) async => recipeCalls == 0
+      ? Recipes(ready: false, recipes: const [], pantrySize: 12)
+      : await makeRecipes(householdId);
+
+  @override
+  Future<Recipes> makeRecipes(int householdId, {bool regenerate = false}) async {
+    recipeCalls++;
+    return Recipes(ready: true, pantrySize: 12, recipes: [
+      Recipe(title: 'Курица с гречкой', minutes: 40, servings: 4, kcal: 450, protein: 35, fat: 12, carbs: 45,
+          uses: ['куриное филе', 'гречка'], needToBuy: ['лук'], steps: ['Отварить гречку', 'Потушить курицу'],
+          healthyNote: 'Много белка'),
+    ]);
+  }
+
   @override
   Future<List<SeriesPoint>> timeseries(int householdId, DateTime from, DateTime to, String granularity) async =>
       [SeriesPoint('2026-11-29', 1000), SeriesPoint('2026-11-30', 3370)];

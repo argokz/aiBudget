@@ -25,14 +25,26 @@ class AmountField extends StatelessWidget {
 }
 
 /// Простой диалог «введите сумму». Возвращает число или null.
-Future<double?> askAmount(BuildContext context, {required String title, String? hint, String action = 'OK'}) =>
-    showDialog<double>(context: context, builder: (_) => _AmountDialog(title: title, hint: hint, action: action));
+Future<double?> askAmount(
+  BuildContext context, {
+  required String title,
+  String? hint,
+  String action = 'OK',
+  String label = 'Сумма',
+  String unit = '₸',
+}) =>
+    showDialog<double>(
+      context: context,
+      builder: (_) => _AmountDialog(title: title, hint: hint, action: action, label: label, unit: unit),
+    );
 
 class _AmountDialog extends StatefulWidget {
-  const _AmountDialog({required this.title, this.hint, required this.action});
+  const _AmountDialog({required this.title, this.hint, required this.action, required this.label, required this.unit});
   final String title;
   final String? hint;
   final String action;
+  final String label;
+  final String unit;
 
   @override
   State<_AmountDialog> createState() => _AmountDialogState();
@@ -56,7 +68,7 @@ class _AmountDialogState extends State<_AmountDialog> {
           key: _form,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (widget.hint != null) ...[Text(widget.hint!), const SizedBox(height: 12)],
-            AmountField(controller: _controller, autofocus: true),
+            AmountField(controller: _controller, autofocus: true, label: widget.label, currency: widget.unit),
           ]),
         ),
         actions: [

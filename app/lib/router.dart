@@ -7,6 +7,7 @@ import 'state/auth.dart';
 import 'ui/analytics/analytics_screen.dart';
 import 'ui/auth/login_screen.dart';
 import 'ui/family/family_screen.dart';
+import 'ui/health/health_screen.dart';
 import 'ui/money/money_screen.dart';
 import 'ui/receipts/qr_scan_screen.dart';
 import 'ui/receipts/receipt_detail_screen.dart';
@@ -65,6 +66,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: '/money', builder: (context, _) => const MoneyScreen()),
           ]),
           StatefulShellBranch(routes: [
+            GoRoute(path: '/health', builder: (context, _) => const HealthScreen()),
+          ]),
+          StatefulShellBranch(routes: [
             GoRoute(path: '/family', builder: (context, _) => const FamilyScreen()),
           ]),
         ],
@@ -87,6 +91,7 @@ class _Shell extends StatelessWidget {
             NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Чеки'),
             NavigationDestination(icon: Icon(Icons.pie_chart_outline), selectedIcon: Icon(Icons.pie_chart), label: 'Аналитика'),
             NavigationDestination(icon: Icon(Icons.savings_outlined), selectedIcon: Icon(Icons.savings), label: 'Деньги'),
+            NavigationDestination(icon: Icon(Icons.favorite_outline), selectedIcon: Icon(Icons.favorite), label: 'Здоровье'),
             NavigationDestination(icon: Icon(Icons.family_restroom_outlined), selectedIcon: Icon(Icons.family_restroom), label: 'Семья'),
           ],
         ),

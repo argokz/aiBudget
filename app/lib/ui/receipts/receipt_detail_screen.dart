@@ -149,6 +149,13 @@ class _ReceiptBody extends ConsumerWidget {
           ),
         ),
       ],
+      for (final tip in r.tips) ...[
+        const SizedBox(height: 12),
+        Card(
+          color: Theme.of(context).colorScheme.secondaryContainer,
+          child: Padding(padding: const EdgeInsets.all(12), child: Text(tip)),
+        ),
+      ],
       const SizedBox(height: 12),
       Text('Позиции (${r.items.length})', style: text.titleMedium),
       const SizedBox(height: 4),

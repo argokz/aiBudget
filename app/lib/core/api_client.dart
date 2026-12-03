@@ -252,4 +252,65 @@ class ApiClient {
       () => dio.post('/households/$householdId/reports/weekly',
           options: Options(receiveTimeout: const Duration(minutes: 3))),
       (d) => WeeklyReport.fromJson(d as Map<String, dynamic>));
+
+  // ---- здоровье ----
+  String _date(DateTime d) => d.toIso8601String().substring(0, 10);
+
+  Future<HealthProfile> healthProfile() => _call(
+      () => dio.get('/me/health/profile'), (d) => HealthProfile.fromJson(d as Map<String, dynamic>));
+
+  Future<HealthProfile> saveHealthProfile(Map<String, dynamic> body) => _call(
+      () => dio.put('/me/health/profile', data: body), (d) => HealthProfile.fromJson(d as Map<String, dynamic>));
+
+  Future<List<WeightPoint>> weightHistory() => _call(() => dio.get('/me/health/weight'),
+      (d) => [for (final w in d as List) WeightPoint.fromJson(w as Map<String, dynamic>)]);
+
+  Future<List<WeightPoint>> addWeight(double kg) => _call(() => dio.post('/me/health/weight', data: {'weight_kg': kg}),
+      (d) => [for (final w in d as List) WeightPoint.fromJson(w as Map<String, dynamic>)]);
+
+  Future<DiaryDay> diary({DateTime? day}) => _call(
+      () => dio.get('/me/health/diary', queryParameters: {if (day != null) 'day': _date(day)}),
+      (d) => DiaryDay.fromJson(d as Map<String, dynamic>));
+
+  Future<DiaryDay> addFood(EstimatedFood food, {MealType? meal, DateTime? day, String source = 'ai'}) => _call(
+      () => dio.post('/me/health/diary', data: {
+            ...food.toJson(),
+            'source': source,
+            'meal': ?meal?.name,
+            'day': ?(day == null ? null : _date(day)),
+          }),
+      (d) => DiaryDay.fromJson(d as Map<String, dynamic>));
+
+  Future<DiaryDay> addFoodFromProduct(int productId, double grams, {MealType? meal, DateTime? day}) => _call(
+      () => dio.post('/me/health/diary/product', data: {
+            'product_id': productId,
+            'grams': grams,
+            'meal': ?meal?.name,
+            'day': ?(day == null ? null : _date(day)),
+          }),
+      (d) => DiaryDay.fromJson(d as Map<String, dynamic>));
+
+  Future<void> deleteFood(int entryId) => _call(() => dio.delete('/me/health/diary/$entryId'), (_) {});
+
+  Future<FoodEstimate> estimateText(String text) => _call(
+      () => dio.post('/me/health/estimate', data: {'text': text},
+          options: Options(receiveTimeout: const Duration(minutes: 2))),
+      (d) => FoodEstimate.fromJson(d as Map<String, dynamic>));
+
+  Future<FoodEstimate> estimatePhoto(List<int> bytes, String filename) => _call(
+      () => dio.post('/me/health/estimate-photo',
+          data: FormData.fromMap({'file': MultipartFile.fromBytes(bytes, filename: filename)}),
+          options: Options(receiveTimeout: const Duration(minutes: 2))),
+      (d) => FoodEstimate.fromJson(d as Map<String, dynamic>));
+
+  Future<List<PantryItem>> pantry(int householdId) => _call(() => dio.get('/households/$householdId/pantry'),
+      (d) => [for (final p in d as List) PantryItem.fromJson(p as Map<String, dynamic>)]);
+
+  Future<Recipes> recipes(int householdId) => _call(
+      () => dio.get('/households/$householdId/recipes'), (d) => Recipes.fromJson(d as Map<String, dynamic>));
+
+  Future<Recipes> makeRecipes(int householdId, {bool regenerate = false}) => _call(
+      () => dio.post('/households/$householdId/recipes', queryParameters: {'regenerate': regenerate},
+          options: Options(receiveTimeout: const Duration(minutes: 3))),
+      (d) => Recipes.fromJson(d as Map<String, dynamic>));
 }

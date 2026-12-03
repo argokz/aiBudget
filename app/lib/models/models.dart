@@ -232,6 +232,7 @@ class Receipt {
     this.reviewNote,
     required this.createdAt,
     this.items = const [],
+    this.tips = const [],
   });
   factory Receipt.fromJson(Map<String, dynamic> j) => Receipt(
         id: j['id'] as int,
@@ -245,6 +246,7 @@ class Receipt {
         reviewNote: j['review_note'] as String?,
         createdAt: _date(j['created_at'])!,
         items: [for (final i in j['items'] as List? ?? const []) ReceiptItem.fromJson(i as Map<String, dynamic>)],
+        tips: [for (final t in j['tips'] as List? ?? const []) t as String],
       );
 
   final int id;
@@ -258,6 +260,7 @@ class Receipt {
   final String? reviewNote;
   final DateTime createdAt;
   final List<ReceiptItem> items;
+  final List<String> tips; // мягкие советы «чем заменить»
 
   DateTime get date => purchasedAt ?? createdAt;
 }
@@ -585,4 +588,294 @@ class WeeklyReport {
   final String summary;
   final List<Insight> insights;
   final String tip;
+}
+
+// ---------------- Здоровье ----------------
+
+enum WeightGoal { lose, maintain, gain }
+
+enum ActivityLevel {
+  sedentary('sedentary'),
+  light('light'),
+  moderate('moderate'),
+  active('active'),
+  veryActive('very_active');
+
+  const ActivityLevel(this.api);
+  final String api;
+
+  static ActivityLevel parse(String v) => values.firstWhere((a) => a.api == v);
+}
+
+enum MealType { breakfast, lunch, dinner, snack }
+
+extension MealTypeX on MealType {
+  String get title => switch (this) {
+        MealType.breakfast => 'Завтрак',
+        MealType.lunch => 'Обед',
+        MealType.dinner => 'Ужин',
+        MealType.snack => 'Перекус',
+      };
+}
+
+extension ActivityX on ActivityLevel {
+  String get title => switch (this) {
+        ActivityLevel.sedentary => 'Сидячий образ жизни',
+        ActivityLevel.light => '1–3 тренировки в неделю',
+        ActivityLevel.moderate => '3–5 тренировок',
+        ActivityLevel.active => '6–7 тренировок',
+        ActivityLevel.veryActive => 'Физическая работа + спорт',
+      };
+}
+
+extension WeightGoalX on WeightGoal {
+  String get title => switch (this) {
+        WeightGoal.lose => 'Похудеть',
+        WeightGoal.maintain => 'Держать вес',
+        WeightGoal.gain => 'Набрать',
+      };
+}
+
+class Targets {
+  Targets({
+    required this.ready,
+    this.missing = const [],
+    this.bmi,
+    this.bmiCategory,
+    this.tdee,
+    required this.goal,
+    this.kcal,
+    this.protein,
+    this.fat,
+    this.carbs,
+    this.weeksToTarget,
+    this.warnings = const [],
+    required this.disclaimer,
+  });
+  factory Targets.fromJson(Map<String, dynamic> j) => Targets(
+        ready: j['ready'] as bool,
+        missing: [for (final m in j['missing'] as List) m as String],
+        bmi: _numOrNull(j['bmi']),
+        bmiCategory: j['bmi_category'] as String?,
+        tdee: j['tdee'] as int?,
+        goal: WeightGoal.values.byName(j['goal'] as String),
+        kcal: j['kcal'] as int?,
+        protein: j['protein_g'] as int?,
+        fat: j['fat_g'] as int?,
+        carbs: j['carbs_g'] as int?,
+        weeksToTarget: j['weeks_to_target'] as int?,
+        warnings: [for (final w in j['warnings'] as List) w as String],
+        disclaimer: j['disclaimer'] as String,
+      );
+
+  final bool ready;
+  final List<String> missing;
+  final double? bmi;
+  final String? bmiCategory;
+  final int? tdee;
+  final WeightGoal goal;
+  final int? kcal, protein, fat, carbs, weeksToTarget;
+  final List<String> warnings;
+  final String disclaimer;
+}
+
+class HealthProfile {
+  HealthProfile({
+    this.sex,
+    this.birthYear,
+    this.heightCm,
+    required this.activity,
+    required this.goal,
+    this.targetWeightKg,
+    required this.paceKgWeek,
+    required this.tipsEnabled,
+    this.weightKg,
+    required this.targets,
+  });
+  factory HealthProfile.fromJson(Map<String, dynamic> j) => HealthProfile(
+        sex: j['sex'] as String?,
+        birthYear: j['birth_year'] as int?,
+        heightCm: _numOrNull(j['height_cm']),
+        activity: ActivityLevel.parse(j['activity'] as String),
+        goal: WeightGoal.values.byName(j['goal'] as String),
+        targetWeightKg: _numOrNull(j['target_weight_kg']),
+        paceKgWeek: _num(j['pace_kg_week']),
+        tipsEnabled: j['tips_enabled'] as bool,
+        weightKg: _numOrNull(j['weight_kg']),
+        targets: Targets.fromJson(j['targets'] as Map<String, dynamic>),
+      );
+
+  final String? sex; // male | female
+  final int? birthYear;
+  final double? heightCm;
+  final ActivityLevel activity;
+  final WeightGoal goal;
+  final double? targetWeightKg;
+  final double paceKgWeek;
+  final bool tipsEnabled;
+  final double? weightKg;
+  final Targets targets;
+}
+
+class FoodEntry {
+  FoodEntry({
+    required this.id,
+    required this.meal,
+    required this.title,
+    this.grams,
+    required this.kcal,
+    required this.protein,
+    required this.fat,
+    required this.carbs,
+  });
+  factory FoodEntry.fromJson(Map<String, dynamic> j) => FoodEntry(
+        id: j['id'] as int,
+        meal: MealType.values.byName(j['meal'] as String),
+        title: j['title'] as String,
+        grams: _numOrNull(j['grams']),
+        kcal: _num(j['kcal']),
+        protein: _num(j['protein_g']),
+        fat: _num(j['fat_g']),
+        carbs: _num(j['carbs_g']),
+      );
+
+  final int id;
+  final MealType meal;
+  final String title;
+  final double? grams;
+  final double kcal, protein, fat, carbs;
+}
+
+class DiaryDay {
+  DiaryDay({
+    required this.day,
+    required this.entries,
+    required this.kcal,
+    required this.protein,
+    required this.fat,
+    required this.carbs,
+    required this.targets,
+  });
+  factory DiaryDay.fromJson(Map<String, dynamic> j) => DiaryDay(
+        day: _day(j['day'])!,
+        entries: [for (final e in j['entries'] as List) FoodEntry.fromJson(e as Map<String, dynamic>)],
+        kcal: _num(j['kcal']),
+        protein: _num(j['protein_g']),
+        fat: _num(j['fat_g']),
+        carbs: _num(j['carbs_g']),
+        targets: Targets.fromJson(j['targets'] as Map<String, dynamic>),
+      );
+
+  final DateTime day;
+  final List<FoodEntry> entries;
+  final double kcal, protein, fat, carbs;
+  final Targets targets;
+}
+
+class EstimatedFood {
+  EstimatedFood({required this.title, required this.grams, required this.kcal, this.protein = 0, this.fat = 0, this.carbs = 0});
+  factory EstimatedFood.fromJson(Map<String, dynamic> j) => EstimatedFood(
+        title: j['title'] as String,
+        grams: _num(j['grams']),
+        kcal: _num(j['kcal']),
+        protein: _num(j['protein_g']),
+        fat: _num(j['fat_g']),
+        carbs: _num(j['carbs_g']),
+      );
+
+  final String title;
+  final double grams, kcal, protein, fat, carbs;
+
+  Map<String, dynamic> toJson() =>
+      {'title': title, 'grams': grams, 'kcal': kcal, 'protein_g': protein, 'fat_g': fat, 'carbs_g': carbs};
+}
+
+class FoodEstimate {
+  FoodEstimate({required this.isFood, required this.items, required this.confidence, this.note});
+  factory FoodEstimate.fromJson(Map<String, dynamic> j) => FoodEstimate(
+        isFood: j['is_food'] as bool,
+        items: [for (final i in j['items'] as List) EstimatedFood.fromJson(i as Map<String, dynamic>)],
+        confidence: j['confidence'] as String,
+        note: j['note'] as String?,
+      );
+
+  final bool isFood;
+  final List<EstimatedFood> items;
+  final String confidence;
+  final String? note;
+}
+
+class PantryItem {
+  PantryItem({required this.productId, required this.name, this.kcal100, this.netWeightG, required this.boughtAt});
+  factory PantryItem.fromJson(Map<String, dynamic> j) => PantryItem(
+        productId: j['product_id'] as int,
+        name: j['name'] as String,
+        kcal100: _numOrNull(j['kcal_100g']),
+        netWeightG: _numOrNull(j['net_weight_g']),
+        boughtAt: _date(j['bought_at'])!,
+      );
+
+  final int productId;
+  final String name;
+  final double? kcal100;
+  final double? netWeightG;
+  final DateTime boughtAt;
+}
+
+class Recipe {
+  Recipe({
+    required this.title,
+    required this.minutes,
+    required this.servings,
+    required this.kcal,
+    required this.protein,
+    required this.fat,
+    required this.carbs,
+    required this.uses,
+    required this.needToBuy,
+    required this.steps,
+    required this.healthyNote,
+  });
+  factory Recipe.fromJson(Map<String, dynamic> j) {
+    List<String> strs(String k) => [for (final s in j[k] as List) s as String];
+    return Recipe(
+      title: j['title'] as String,
+      minutes: j['minutes'] as int,
+      servings: j['servings'] as int,
+      kcal: j['kcal_per_serving'] as int,
+      protein: j['protein_g'] as int,
+      fat: j['fat_g'] as int,
+      carbs: j['carbs_g'] as int,
+      uses: strs('uses'),
+      needToBuy: strs('need_to_buy'),
+      steps: strs('steps'),
+      healthyNote: j['healthy_note'] as String,
+    );
+  }
+
+  final String title;
+  final int minutes, servings, kcal, protein, fat, carbs;
+  final List<String> uses, needToBuy, steps;
+  final String healthyNote;
+}
+
+class Recipes {
+  Recipes({required this.ready, required this.recipes, required this.pantrySize});
+  factory Recipes.fromJson(Map<String, dynamic> j) => Recipes(
+        ready: j['day'] != null,
+        recipes: [for (final r in j['recipes'] as List) Recipe.fromJson(r as Map<String, dynamic>)],
+        pantrySize: j['pantry_size'] as int,
+      );
+
+  final bool ready;
+  final List<Recipe> recipes;
+  final int pantrySize;
+}
+
+class WeightPoint {
+  WeightPoint(this.day, this.weight);
+  factory WeightPoint.fromJson(Map<String, dynamic> j) => WeightPoint(_day(j['day'])!, _num(j['weight_kg']));
+
+  final DateTime day;
+  final double weight;
 }
