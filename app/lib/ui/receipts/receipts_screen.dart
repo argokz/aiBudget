@@ -112,9 +112,9 @@ class _ReceiptTile extends StatelessWidget {
             : Icon(r.status == ReceiptStatus.failed ? Icons.error_outline : Icons.storefront),
       ),
       title: Text(r.store?.title ?? (processing ? 'Распознаём чек…' : 'Чек №${r.id}')),
-      subtitle: Row(children: [
+      subtitle: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Text(dateTime(r.date)),
-        if (r.status != ReceiptStatus.done) ...[const SizedBox(width: 8), StatusChip(r.status)],
+        if (r.status != ReceiptStatus.done) StatusChip(r.status),
       ]),
       trailing: Text(money(r.total, r.currency), style: Theme.of(context).textTheme.titleMedium),
       onTap: () => context.go('/receipts/${r.id}'),

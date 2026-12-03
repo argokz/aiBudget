@@ -134,6 +134,7 @@ class ShoppingItemOut(BaseModel):
     checked: bool
     checked_at: UtcDatetime | None
     bought_in_receipt: int | None = None  # чек, в котором позиция найдена автоматически
+    price_hint: str | None = None  # «дешевле в Small — 590 ₸ (вы платили ~650 ₸)»
     created_at: UtcDatetime
 
 

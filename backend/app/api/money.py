@@ -44,6 +44,7 @@ from app.schemas.money import (
 from app.services.budgets import Month, budget_statuses, month_leftover, transfer_leftover
 from app.services.tz import country_tz
 from app.services.goals import GoalError, contribute, decide_wish, goal_status, ready_at
+from app.services.prices.compare import shopping_hints
 from app.services.reports import build_weekly_report
 
 router = APIRouter(prefix="/households/{household_id}", tags=["money"])
@@ -244,7 +245,10 @@ async def delete_wish(household_id: int, wish_id: int, member: Member, session: 
 # ---------------- Список покупок ----------------
 
 
-async def _shopping_out(session, items: list[ShoppingListItem]) -> list[ShoppingItemOut]:
+async def _shopping_out(
+    session, items: list[ShoppingListItem], hints: dict[int, str] | None = None
+) -> list[ShoppingItemOut]:
+    hints = hints or {}
     item_ids = [i.receipt_item_id for i in items if i.receipt_item_id]
     receipt_of = dict(
         (await session.execute(select(ReceiptItem.id, ReceiptItem.receipt_id).where(ReceiptItem.id.in_(item_ids)))).all()
@@ -253,6 +257,7 @@ async def _shopping_out(session, items: list[ShoppingListItem]) -> list[Shopping
         ShoppingItemOut(
             id=i.id, title=i.title, added_by=i.added_by, checked=i.checked_at is not None, checked_at=i.checked_at,
             bought_in_receipt=receipt_of.get(i.receipt_item_id), created_at=i.created_at,
+            price_hint=hints.get(i.id),
         )
         for i in items
     ]
@@ -272,7 +277,8 @@ async def shopping_list(household_id: int, member: Member, session: SessionDep):
             .order_by(ShoppingListItem.checked_at.is_not(None), ShoppingListItem.id)
         )
     ).all()
-    return await _shopping_out(session, list(items))
+    household = await session.get(Household, household_id)
+    return await _shopping_out(session, list(items), await shopping_hints(session, household))
 
 
 @router.post("/shopping-list", response_model=list[ShoppingItemOut], status_code=201)

@@ -9,6 +9,7 @@ import 'ui/auth/login_screen.dart';
 import 'ui/family/family_screen.dart';
 import 'ui/health/health_screen.dart';
 import 'ui/money/money_screen.dart';
+import 'ui/prices/product_prices_screen.dart';
 import 'ui/receipts/qr_scan_screen.dart';
 import 'ui/receipts/receipt_detail_screen.dart';
 import 'ui/receipts/receipts_screen.dart';
@@ -43,6 +44,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/splash', builder: (context, _) => const _Splash()),
       GoRoute(path: '/login', builder: (context, _) => const LoginScreen()),
       GoRoute(path: '/scan', builder: (context, _) => const QrScanScreen()),
+      GoRoute(
+        path: '/product/:id',
+        builder: (context, state) => ProductPricesScreen(productId: int.parse(state.pathParameters['id']!)),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),
         branches: [

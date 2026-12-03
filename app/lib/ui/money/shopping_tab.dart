@@ -144,7 +144,9 @@ class _ShoppingTabState extends ConsumerState<ShoppingTab> {
                 onTap: () => context.go('/receipts/${item.boughtInReceipt}'),
                 child: Text('🧾 найдено в чеке №${item.boughtInReceipt}'),
               )
-            : null,
+            : item.priceHint != null && !item.checked
+                ? Text('💡 ${item.priceHint}', style: TextStyle(color: scheme.primary))
+                : null,
         onChanged: (v) => _run((hid) => ref.read(apiProvider).checkShopping(hid, item.id, v ?? false)),
       ),
     );

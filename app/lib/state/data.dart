@@ -171,3 +171,17 @@ final recipesProvider = FutureProvider<Recipes>((ref) async {
   final household = await ref.watch(currentHouseholdProvider.future);
   return ref.read(apiProvider).recipes(household.id);
 });
+
+// ---------------- Где дешевле ----------------
+
+final savingsProvider = FutureProvider<Savings>((ref) async {
+  final household = await ref.watch(currentHouseholdProvider.future);
+  return ref.read(apiProvider).savings(household.id);
+});
+
+/// Цены товара по магазинам; (productId, lat, lon) — координаты нужны, чтобы показать расстояние.
+final productPricesProvider =
+    FutureProvider.autoDispose.family<ProductPrices, (int, double?, double?)>((ref, args) async {
+  final household = await ref.watch(currentHouseholdProvider.future);
+  return ref.read(apiProvider).productPrices(household.id, args.$1, lat: args.$2, lon: args.$3);
+});

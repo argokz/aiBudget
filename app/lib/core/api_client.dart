@@ -313,4 +313,12 @@ class ApiClient {
       () => dio.post('/households/$householdId/recipes', queryParameters: {'regenerate': regenerate},
           options: Options(receiveTimeout: const Duration(minutes: 3))),
       (d) => Recipes.fromJson(d as Map<String, dynamic>));
+
+  // ---- где дешевле ----
+  Future<ProductPrices> productPrices(int householdId, int productId, {double? lat, double? lon}) => _call(
+      () => dio.get('/households/$householdId/products/$productId/prices', queryParameters: {'lat': ?lat, 'lon': ?lon}),
+      (d) => ProductPrices.fromJson(d as Map<String, dynamic>));
+
+  Future<Savings> savings(int householdId) => _call(
+      () => dio.get('/households/$householdId/prices/savings'), (d) => Savings.fromJson(d as Map<String, dynamic>));
 }

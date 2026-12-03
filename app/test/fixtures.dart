@@ -151,7 +151,7 @@ class FakeApi extends ApiClient {
 
   // ---- список покупок, остаток, отчёт ----
   final shopping = <ShoppingItem>[
-    ShoppingItem(id: 1, title: 'молоко', checked: false),
+    ShoppingItem(id: 1, title: 'молоко', checked: false, priceHint: 'дешевле в Small — 600 ₸ (вы платили ~667 ₸)'),
     ShoppingItem(id: 2, title: 'хлеб', checked: true, boughtInReceipt: 5),
   ];
   final transfers = <(String, int)>[];
@@ -286,6 +286,28 @@ class FakeApi extends ApiClient {
           healthyNote: 'Много белка'),
     ]);
   }
+
+  // ---- где дешевле ----
+  StoreOffer _offer(String name, double price, {bool mine = true, double? km}) => StoreOffer(
+      storeId: name.length, storeName: name, price: price, lastSeen: DateTime(2026, 11, 30), mine: mine, distanceKm: km);
+
+  @override
+  Future<Savings> savings(int householdId) async => Savings(200, [
+        Saving(productId: 1, productName: 'Молоко 3.2% 1 л', unit: 'pcs', paidAvg: 666.67,
+            best: _offer('Small', 600), diffPct: 10, monthlySaving: 200),
+      ]);
+
+  @override
+  Future<ProductPrices> productPrices(int householdId, int productId, {double? lat, double? lon}) async =>
+      ProductPrices(
+        product: Product(id: productId, name: 'Молоко 3.2% 1 л', isFood: true, kcal: 58),
+        history: [
+          PricePoint(DateTime(2026, 11, 1), 700, 'Magnum'),
+          PricePoint(DateTime(2026, 11, 20), 600, 'Small'),
+        ],
+        stores: [_offer('Galmart', 550, mine: false), _offer('Small', 600), _offer('Magnum', 700)],
+        minHouseholds: 3,
+      );
 
   @override
   Future<List<SeriesPoint>> timeseries(int householdId, DateTime from, DateTime to, String granularity) async =>

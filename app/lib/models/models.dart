@@ -520,18 +520,20 @@ class Wishlist {
 // ---------------- Список покупок, остаток, отчёт ----------------
 
 class ShoppingItem {
-  ShoppingItem({required this.id, required this.title, required this.checked, this.boughtInReceipt});
+  ShoppingItem({required this.id, required this.title, required this.checked, this.boughtInReceipt, this.priceHint});
   factory ShoppingItem.fromJson(Map<String, dynamic> j) => ShoppingItem(
         id: j['id'] as int,
         title: j['title'] as String,
         checked: j['checked'] as bool,
         boughtInReceipt: j['bought_in_receipt'] as int?,
+        priceHint: j['price_hint'] as String?,
       );
 
   final int id;
   final String title;
   final bool checked;
   final int? boughtInReceipt;
+  final String? priceHint; // «дешевле в Small — 590 ₸ (вы платили ~650 ₸)»
 }
 
 class Leftover {
@@ -878,4 +880,100 @@ class WeightPoint {
 
   final DateTime day;
   final double weight;
+}
+
+// ---------------- Где дешевле ----------------
+
+class StoreOffer {
+  StoreOffer({
+    required this.storeId,
+    required this.storeName,
+    this.address,
+    required this.price,
+    required this.lastSeen,
+    required this.mine,
+    this.distanceKm,
+  });
+  factory StoreOffer.fromJson(Map<String, dynamic> j) => StoreOffer(
+        storeId: j['store_id'] as int,
+        storeName: j['store_name'] as String,
+        address: j['address'] as String?,
+        price: _num(j['price']),
+        lastSeen: _date(j['last_seen'])!,
+        mine: j['source'] == 'mine',
+        distanceKm: _numOrNull(j['distance_km']),
+      );
+
+  final int storeId;
+  final String storeName;
+  final String? address;
+  final double price;
+  final DateTime lastSeen;
+  final bool mine; // true — сами здесь покупали, false — анонимные данные других семей
+  final double? distanceKm;
+}
+
+class PricePoint {
+  PricePoint(this.at, this.price, this.storeName);
+  factory PricePoint.fromJson(Map<String, dynamic> j) =>
+      PricePoint(_date(j['observed_at'])!, _num(j['unit_price']), j['store_name'] as String);
+
+  final DateTime at;
+  final double price;
+  final String storeName;
+}
+
+class ProductPrices {
+  ProductPrices({required this.product, required this.history, required this.stores, required this.minHouseholds});
+  factory ProductPrices.fromJson(Map<String, dynamic> j) => ProductPrices(
+        product: Product.fromJson(j['product'] as Map<String, dynamic>),
+        history: [for (final p in j['my_history'] as List) PricePoint.fromJson(p as Map<String, dynamic>)],
+        stores: [for (final s in j['stores'] as List) StoreOffer.fromJson(s as Map<String, dynamic>)],
+        minHouseholds: j['community_min_households'] as int,
+      );
+
+  final Product product;
+  final List<PricePoint> history;
+  final List<StoreOffer> stores;
+  final int minHouseholds;
+}
+
+class Saving {
+  Saving({
+    required this.productId,
+    required this.productName,
+    required this.unit,
+    required this.paidAvg,
+    required this.best,
+    required this.diffPct,
+    required this.monthlySaving,
+  });
+  factory Saving.fromJson(Map<String, dynamic> j) => Saving(
+        productId: j['product_id'] as int,
+        productName: j['product_name'] as String,
+        unit: j['unit'] as String,
+        paidAvg: _num(j['paid_avg']),
+        best: StoreOffer.fromJson(j['best'] as Map<String, dynamic>),
+        diffPct: _num(j['diff_pct']),
+        monthlySaving: _num(j['monthly_saving']),
+      );
+
+  final int productId;
+  final String productName;
+  final String unit;
+  final double paidAvg;
+  final StoreOffer best;
+  final double diffPct;
+  final double monthlySaving;
+}
+
+class Savings {
+  Savings(this.totalMonthly, this.items);
+  factory Savings.fromJson(Map<String, dynamic> j) => Savings(
+        _num(j['total_monthly']),
+        [for (final s in j['items'] as List) Saving.fromJson(s as Map<String, dynamic>)],
+      );
+
+  final double totalMonthly;
+  final List<Saving> items;
 }

@@ -20,6 +20,7 @@ from app.services import analytics
 from app.services.ai import client as ai
 from app.services.budgets import budget_statuses
 from app.services.goals import goal_status
+from app.services.prices.compare import savings_opportunities
 from app.services.receipts.summary import money
 from app.services.tz import country_tz
 
@@ -53,6 +54,7 @@ SYSTEM = """Ты — доброжелательный финансовый по�
   «сладкое — раз в неделю», а не «тратьте меньше».
 - Про вредную еду — мягко, с акцентом на здоровье, а не на запреты.
 - Экономию оценивай реалистично (в месяц), не больше трат в этой категории.
+- Если в cheaper_elsewhere есть товары, которые в другом магазине заметно дешевле, — подскажи это конкретно.
 - Если данных мало (1–2 чека), честно скажи это и предложи сканировать все чеки."""
 
 
@@ -103,6 +105,7 @@ async def collect_facts(session: AsyncSession, household: Household, start: date
         )
     ).all()
     budgets = await budget_statuses(session, household)
+    savings = await savings_opportunities(session, household, limit=3)
 
     f = float
     return {
@@ -141,6 +144,11 @@ async def collect_facts(session: AsyncSession, household: Household, start: date
             for g in goals
         ],
         "wishlist_refused_this_week": f(refused or 0),
+        "cheaper_elsewhere": [
+            {"product": x.product_name, "cheaper_store": x.best.store_name, "diff_pct": x.diff_pct,
+             "monthly_saving": f(x.monthly_saving)}
+            for x in savings
+        ],
     }
 
 
@@ -164,6 +172,13 @@ def fallback_report(facts: dict) -> WeeklyReportAI:
             text=f"{money(facts['impulse_total'], cur)} ушло на сладкое, снеки, напитки и подобное. "
             "Попробуйте правило «сначала список, потом магазин».",
             saving=round(facts["impulse_total"] * 4 * 0.3),
+        ))
+    if facts.get("cheaper_elsewhere"):
+        c = facts["cheaper_elsewhere"][0]
+        insights.append(Insight(
+            title="Можно дешевле",
+            text=f"«{c['product']}» в {c['cheaper_store']} на {c['diff_pct']:.0f}% дешевле, чем вы обычно платите.",
+            saving=c["monthly_saving"],
         ))
     if facts["wishlist_refused_this_week"] > 0:
         insights.append(Insight(

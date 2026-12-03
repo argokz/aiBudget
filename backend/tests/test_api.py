@@ -97,10 +97,12 @@ async def test_receipt_flow_and_family(client, fake_ai):
     stranger = await _register(client, "x@example.com")
     assert (await client.get(f"/households/{hid}/receipts/{rid}", headers=stranger)).status_code == 404
 
-    # цены товара: своя история есть, сравнение магазинов скрыто до 3 разных хозяйств
+    # цены товара: своя история и свой магазин видны сразу; чужие — только от 3 разных семей
     pid = receipt["items"][0]["product"]["id"]
     prices = (await client.get(f"/households/{hid}/products/{pid}/prices", headers=owner)).json()
-    assert len(prices["my_history"]) == 1 and prices["stores"] == []
+    assert len(prices["my_history"]) == 1
+    assert [(s["store_name"], s["source"]) for s in prices["stores"]] == [("Magnum", "mine")]  # название сети, а не юрлица
+    assert prices["community_min_households"] == 3
 
     assert (await client.delete(f"/households/{hid}/receipts/{rid}", headers=owner)).status_code == 204
 

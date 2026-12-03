@@ -61,7 +61,7 @@ async def compare_prices(
     since = datetime.now(UTC) - timedelta(days=s.price_compare_max_age_days)
     rows = await session.execute(
         select(
-            Store.id, Store.name, Store.address, Store.lat, Store.lon,
+            Store.id, func.coalesce(Store.chain, Store.name), Store.address, Store.lat, Store.lon,
             func.min(PriceObservation.unit_price), func.avg(PriceObservation.unit_price),
             func.max(PriceObservation.observed_at),
         )
@@ -71,7 +71,7 @@ async def compare_prices(
             PriceObservation.currency == currency,
             PriceObservation.observed_at >= since,
         )
-        .group_by(Store.id, Store.name, Store.address, Store.lat, Store.lon)
+        .group_by(Store.id, Store.chain, Store.name, Store.address, Store.lat, Store.lon)
         .having(func.count(func.distinct(PriceObservation.household_id)) >= s.price_compare_min_households)
     )
     result = []

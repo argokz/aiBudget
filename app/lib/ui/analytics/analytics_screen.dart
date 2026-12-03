@@ -7,6 +7,7 @@ import '../../models/models.dart';
 import '../../state/data.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'savings_card.dart';
 import 'weekly_report_card.dart';
 
 class AnalyticsScreen extends ConsumerWidget {
@@ -24,6 +25,7 @@ class AnalyticsScreen extends ConsumerWidget {
         onRefresh: () async {
           ref.invalidate(timeseriesProvider);
           ref.invalidate(reportsProvider);
+          ref.invalidate(savingsProvider);
           ref.invalidate(summaryProvider);
           await ref.read(summaryProvider.future);
         },
@@ -44,6 +46,7 @@ class AnalyticsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           const WeeklyReportCard(),
+          const SavingsCard(),
           summary.when(
             skipLoadingOnRefresh: true,
             loading: () => const Padding(

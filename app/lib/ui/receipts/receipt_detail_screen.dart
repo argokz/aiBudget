@@ -30,10 +30,7 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
 
   void _watchProcessing(Receipt r) {
     if (r.status == ReceiptStatus.processing) {
-      _poll ??= Timer.periodic(
-        const Duration(seconds: 2),
-        (_) => ref.invalidate(receiptProvider(widget.receiptId)),
-      );
+      _poll ??= Timer.periodic(const Duration(seconds: 2), (_) => ref.invalidate(receiptProvider(widget.receiptId)));
     } else if (_poll != null) {
       _poll!.cancel();
       _poll = null;
@@ -116,52 +113,61 @@ class _ReceiptBody extends ConsumerWidget {
     final categories = {for (final c in ref.watch(categoriesProvider).value ?? const <Category>[]) c.id: c};
     final n = _nutrition(r.items);
 
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      if (r.status == ReceiptStatus.failed)
-        _Banner(icon: Icons.error_outline, text: r.error ?? 'Не удалось распознать чек', error: true),
-      if (r.status == ReceiptStatus.needsReview && r.reviewNote != null)
-        _Banner(icon: Icons.rule, text: r.reviewNote!),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(r.store?.title ?? 'Магазин не определён', style: text.titleLarge),
-            if (r.store?.address != null) Text(r.store!.address!, style: text.bodySmall),
-            const SizedBox(height: 8),
-            Row(children: [
-              Expanded(child: Text(dateTime(r.date))),
-              Text(money(r.total, r.currency), style: text.headlineSmall),
-            ]),
-          ]),
-        ),
-      ),
-      if (n.kcal > 0) ...[
-        const SizedBox(height: 12),
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (r.status == ReceiptStatus.failed)
+          _Banner(icon: Icons.error_outline, text: r.error ?? 'Не удалось распознать чек', error: true),
+        if (r.status == ReceiptStatus.needsReview && r.reviewNote != null)
+          _Banner(icon: Icons.rule, text: r.reviewNote!),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-              _Macro('ккал', n.kcal),
-              _Macro('белки, г', n.protein),
-              _Macro('жиры, г', n.fat),
-              _Macro('углев., г', n.carbs),
-            ]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r.store?.title ?? 'Магазин не определён', style: text.titleLarge),
+                if (r.store?.address != null) Text(r.store!.address!, style: text.bodySmall),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: Text(dateTime(r.date))),
+                    Text(money(r.total, r.currency), style: text.headlineSmall),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-      ],
-      for (final tip in r.tips) ...[
+        if (n.kcal > 0) ...[
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(child: _Macro('ккал', n.kcal)),
+                  Expanded(child: _Macro('белки, г', n.protein)),
+                  Expanded(child: _Macro('жиры, г', n.fat)),
+                  Expanded(child: _Macro('углев., г', n.carbs)),
+                ],
+              ),
+            ),
+          ),
+        ],
+        for (final tip in r.tips) ...[
+          const SizedBox(height: 12),
+          Card(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: Padding(padding: const EdgeInsets.all(12), child: Text(tip)),
+          ),
+        ],
         const SizedBox(height: 12),
-        Card(
-          color: Theme.of(context).colorScheme.secondaryContainer,
-          child: Padding(padding: const EdgeInsets.all(12), child: Text(tip)),
-        ),
+        Text('Позиции (${r.items.length})', style: text.titleMedium),
+        const SizedBox(height: 4),
+        for (final item in r.items) _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
       ],
-      const SizedBox(height: 12),
-      Text('Позиции (${r.items.length})', style: text.titleMedium),
-      const SizedBox(height: 4),
-      for (final item in r.items)
-        _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
-    ]);
+    );
   }
 }
 
@@ -191,10 +197,12 @@ class _Macro extends StatelessWidget {
   final double value;
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Text(value.round().toString(), style: Theme.of(context).textTheme.titleLarge),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-      ]);
+  Widget build(BuildContext context) => Column(
+    children: [
+      FittedBox(child: Text(value.round().toString(), style: Theme.of(context).textTheme.titleLarge)),
+      Text(label, style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+    ],
+  );
 }
 
 ({double kcal, double protein, double fat, double carbs}) _nutrition(List<ReceiptItem> items) {
@@ -223,13 +231,15 @@ class _ItemTile extends ConsumerWidget {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(item.product?.name ?? item.rawName),
-      subtitle: Text([
-        '${qty(item.quantity)} ${item.unitLabel}',
-        if (category != null) category!.name,
-        if (item.isImpulse) '⚡ спонтанно',
-        if (item.planned == false) '🛒 не из списка',
-        if (health != null && health <= 2) '🍩 вредно',
-      ].join(' · ')),
+      subtitle: Text(
+        [
+          '${qty(item.quantity)} ${item.unitLabel}',
+          if (category != null) category!.name,
+          if (item.isImpulse) '⚡ спонтанно',
+          if (item.planned == false) '🛒 не из списка',
+          if (health != null && health <= 2) '🍩 вредно',
+        ].join(' · '),
+      ),
       trailing: Text(money(item.total, receipt.currency)),
       onTap: () => _editItem(context, ref),
     );
@@ -243,6 +253,10 @@ class _ItemTile extends ConsumerWidget {
       builder: (_) => _ItemEditor(item: item),
     );
     if (changes == null || changes.isEmpty) return;
+    if (changes['prices'] == true) {
+      if (context.mounted) context.push('/product/${item.product!.id}');
+      return;
+    }
     try {
       final household = await ref.read(currentHouseholdProvider.future);
       final api = ref.read(apiProvider);
@@ -299,40 +313,56 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).viewInsets.bottom),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextField(controller: _name, decoration: const InputDecoration(labelText: 'Название')),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _total,
-          decoration: const InputDecoration(labelText: 'Сумма'),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<int>(
-          initialValue: _categoryId,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Категория'),
-          items: [for (final c in categories) DropdownMenuItem(value: c.id, child: Text(label(c)))],
-          onChanged: (v) => setState(() => _categoryId = v),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Спонтанная покупка'),
-          value: _impulse,
-          onChanged: (v) => setState(() => _impulse = v),
-        ),
-        const SizedBox(height: 8),
-        Row(children: [
-          TextButton.icon(
-            onPressed: () => Navigator.pop(context, <String, dynamic>{'delete': true}),
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Удалить позицию'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: 'Название'),
           ),
-          const Spacer(),
-          FilledButton(onPressed: _save, child: const Text('Сохранить')),
-        ]),
-      ]),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _total,
+            decoration: const InputDecoration(labelText: 'Сумма'),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            initialValue: _categoryId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Категория'),
+            items: [for (final c in categories) DropdownMenuItem(value: c.id, child: Text(label(c)))],
+            onChanged: (v) => setState(() => _categoryId = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Спонтанная покупка'),
+            value: _impulse,
+            onChanged: (v) => setState(() => _impulse = v),
+          ),
+          if (widget.item.product != null)
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pop(context, <String, dynamic>{'prices': true}),
+              icon: const Icon(Icons.storefront),
+              label: const Text('Где дешевле'),
+            ),
+          const SizedBox(height: 8),
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: [
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context, <String, dynamic>{'delete': true}),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Удалить позицию'),
+              ),
+              FilledButton(onPressed: _save, child: const Text('Сохранить')),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

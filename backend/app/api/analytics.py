@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -7,10 +8,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.deps import Member, SessionDep
+from app.config import get_settings
 from app.models import Category, Household, PriceObservation, Product, Store
-from app.schemas.receipt import CategoryOut, ProductOut
+from app.schemas.receipt import CategoryOut, ProductOut, UtcDatetime
 from app.services import analytics
-from app.services.prices.observations import compare_prices
+from app.services.prices.compare import product_offers, savings_opportunities
+from app.services.tz import as_utc
 
 router = APIRouter(tags=["analytics"])
 
@@ -51,22 +54,24 @@ class PricePoint(BaseModel):
     store_name: str
 
 
-class StorePriceOut(BaseModel):
+class StoreOfferOut(BaseModel):
     store_id: int
     store_name: str
     address: str | None
     lat: float | None
     lon: float | None
-    min_price: Decimal
-    avg_price: Decimal
-    last_seen: datetime
+    price: Decimal
+    last_seen: UtcDatetime
+    source: Literal["mine", "community"]
+    observations: int
     distance_km: float | None
 
 
 class ProductPricesOut(BaseModel):
     product: ProductOut
     my_history: list[PricePoint]
-    stores: list[StorePriceOut]
+    stores: list[StoreOfferOut]  # от дешёвого к дорогому
+    community_min_households: int
 
 
 @router.get("/households/{household_id}/products/{product_id}/prices", response_model=ProductPricesOut)
@@ -89,9 +94,43 @@ async def product_prices(
         )
     ).all()
     near = (lat, lon) if lat is not None and lon is not None else None
-    stores = await compare_prices(session, product_id, household.currency, near, radius_km)
+    offers = await product_offers(session, household, product_id, near, radius_km)
     return ProductPricesOut(
         product=ProductOut.model_validate(product),
-        my_history=[PricePoint(observed_at=o, unit_price=p, store_name=n) for o, p, n in rows],
-        stores=[StorePriceOut(**s.__dict__) for s in stores],
+        my_history=[PricePoint(observed_at=as_utc(o), unit_price=p, store_name=n) for o, p, n in rows],
+        stores=[StoreOfferOut(**asdict(o)) for o in offers],
+        community_min_households=get_settings().price_compare_min_households,
+    )
+
+
+class SavingOut(BaseModel):
+    product_id: int
+    product_name: str
+    unit: str
+    paid_avg: Decimal
+    best: StoreOfferOut
+    diff_pct: float
+    monthly_qty: float
+    monthly_saving: Decimal
+
+
+class SavingsOut(BaseModel):
+    total_monthly: Decimal
+    items: list[SavingOut]
+
+
+@router.get("/households/{household_id}/prices/savings", response_model=SavingsOut)
+async def price_savings(
+    household_id: int, member: Member, session: SessionDep,
+    lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
+    radius_km: Annotated[float, Query(gt=0, le=100)] = 10,
+):
+    """Где можно сэкономить: часто покупаемые товары, которые в другом магазине заметно дешевле."""
+    household = await session.get(Household, household_id)
+    near = (lat, lon) if lat is not None and lon is not None else None
+    items = await savings_opportunities(session, household, near, radius_km if near else None)
+    return SavingsOut(
+        total_monthly=sum((i.monthly_saving for i in items), Decimal(0)),
+        items=[SavingOut(**{**asdict(i), "best": StoreOfferOut(**asdict(i.best))}) for i in items],
     )
