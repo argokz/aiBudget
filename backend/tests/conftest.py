@@ -13,6 +13,7 @@ os.environ.update(
     TELEGRAM_BOT_TOKEN="123456:TEST",
     TELEGRAM_BOT_USERNAME="aibudget_test_bot",
     ANTHROPIC_API_KEY="test",
+    OPENFOODFACTS_ENABLED="false",  # без сети в тестах; где нужно — включается и мокается
 )
 
 import pytest  # noqa: E402

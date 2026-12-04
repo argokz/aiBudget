@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     twogis_api_key: str | None = None
     geocoder_user_agent: str = "aiBudget/0.1"
 
+    # КБЖУ и вес по штрихкоду из открытой базы Open Food Facts
+    openfoodfacts_enabled: bool = True
+
     default_currency: str = "KZT"
     default_country: str = "KZ"
 

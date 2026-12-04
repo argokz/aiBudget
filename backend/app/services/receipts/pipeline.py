@@ -153,7 +153,11 @@ async def process_receipt(session: AsyncSession, receipt_id: int, http: httpx.As
         notes = []
         try:
             products = await classify_items(
-                session, [i.name for i in data.items], data.store_chain or data.store_name, receipt.country
+                session,
+                [i.name for i in data.items],
+                data.store_chain or data.store_name,
+                receipt.country,
+                barcodes=[i.barcode for i in data.items],
             )
         except AIError as e:
             log.warning("classification failed for receipt %s: %s", receipt.id, e)
