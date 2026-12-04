@@ -27,14 +27,21 @@ class ReceiptExtraction(BaseModel):
     currency: str | None = Field(description="Код валюты ISO 4217 (KZT, UZS, RUB, KGS…)")
     purchased_at: str | None = Field(description="Дата и время покупки в ISO 8601, например 2026-11-30T18:42:00")
     total: float | None = Field(description="Итоговая сумма к оплате")
-    fiscal_id: str | None = Field(description="Фискальный признак / номер чека, если есть")
+    fiscal_id: str | None = Field(description="Фискальный признак (ФП / Фиск. признак), только цифры, если есть")
+    kkm_code: str | None = Field(
+        default=None,
+        description="Регистрационный номер кассы: «Код ККМ КГД», «РНМ», «ЗНМ» — только цифры, если напечатан",
+    )
+    ofd_operator: str | None = Field(
+        default=None, description="Оператор фискальных данных, если напечатан (например «Казахтелеком», «Kaspi»)"
+    )
     items: list[ExtractedItem]
 
 
 class ReceiptData(BaseModel):
     """Нормализованный результат из любого источника."""
 
-    source: Literal["qr", "qr_ai", "vision"]
+    source: Literal["qr", "qr_ai", "ofd", "vision"]
     store_name: str | None = None
     store_chain: str | None = None
     tax_id: str | None = None

@@ -19,6 +19,8 @@ from app.services.geo.stores import resolve_store
 from app.services.prices.observations import record_observations
 from app.services.receipts.extract import extract_from_image, extraction_to_data
 from app.services.receipts.qr.decode import decode_qr
+from app.services.receipts.qr.http import fiscal_http_client
+from app.services.receipts.qr.kz_oofd import fetch_by_requisites, looks_like_kazakhtelecom
 from app.services.receipts.qr.registry import fetch_from_qr
 from app.services.shopping import match_receipt
 from app.services.storage import load_image
@@ -62,7 +64,20 @@ async def _acquire_data(
         raise ReceiptRejected("На фото не найден кассовый чек")
     if not extraction.items:
         raise ReceiptRejected("Не удалось прочитать позиции чека — сфотографируйте ровнее и при хорошем свете")
-    return _merge_header(extraction_to_data(extraction, source="vision"), qr_data)
+    data = _merge_header(extraction_to_data(extraction, source="vision"), qr_data)
+
+    # Казахстан: QR смят/не прочитался, но реквизиты напечатаны — берём точный чек из ОФД.
+    if (data.country or country_hint) == "KZ" and looks_like_kazakhtelecom(extraction.ofd_operator):
+        try:
+            exact = await fetch_by_requisites(
+                extraction.fiscal_id, extraction.kkm_code, data.total, data.purchased_at, http
+            )
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            log.info("ofd by requisites failed: %s", e)
+            exact = None
+        if exact is not None:
+            return exact
+    return data
 
 
 async def _find_duplicate(session: AsyncSession, receipt: Receipt, data: ReceiptData) -> Receipt | None:
@@ -114,7 +129,7 @@ async def process_receipt(session: AsyncSession, receipt_id: int, http: httpx.As
         raise ValueError(f"receipt {receipt_id} not found")
     household = await session.get(Household, receipt.household_id)
     own_http = http is None
-    http = http or httpx.AsyncClient(headers={"User-Agent": "aiBudget/0.1"})
+    http = http or fiscal_http_client()
     try:
         image = load_image(receipt.image_path) if receipt.image_path else None
         data = await _acquire_data(receipt, image, household.country, http)

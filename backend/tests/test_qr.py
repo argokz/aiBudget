@@ -8,7 +8,7 @@ from app.services.receipts.qr.fiscal_page import FiscalPageHandler, host_country
 from app.services.receipts.qr.registry import fetch_from_qr, is_fiscal_qr
 from app.services.receipts.qr.ru_fns import RuFnsHandler, parse_fns_qr
 
-KZ_URL = "https://consumer.oofd.kz/?i=1234567890&f=010101012345&s=4370.00&t=20261130T184200"
+KZ_URL = "https://consumer.ofd1.kz/t/?i=1234567890&f=010101012345&s=4370.00&t=20261130T184200"  # другой ОФД: универсальный путь
 UZ_URL = "https://ofd.soliq.uz/check?t=EZ000000000030&r=123456789&c=20261130171340&s=854971301623"
 RU_QR = "t=20261130T1842&s=1234.50&fn=9289000100279016&i=3417&fp=1286218063&n=1"
 

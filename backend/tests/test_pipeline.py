@@ -15,7 +15,7 @@ from app.services.receipts.summary import receipt_summary
 from app.services.tz import as_utc
 from tests.conftest import receipt_image
 
-KZ_URL = "https://consumer.oofd.kz/?i=1&f=2&s=4370.00&t=20261130T184200"
+KZ_URL = "https://consumer.ofd1.kz/t/?i=1&f=2&s=4370.00&t=20261130T184200"  # другой ОФД: универсальный путь
 
 
 async def _setup(session):

@@ -12,6 +12,7 @@ from app.models.catalog import Category, Product, Store
 class ReceiptSource(enum.StrEnum):
     qr = "qr"  # данные получены с фискального портала по QR
     qr_ai = "qr_ai"  # страница фискального портала разобрана ИИ
+    ofd = "ofd"  # QR не прочитался, но по напечатанным реквизитам чек получен из ОФД
     vision = "vision"  # фото распознано ИИ
     manual = "manual"
 
