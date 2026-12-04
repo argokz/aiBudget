@@ -55,7 +55,7 @@ async def _acquire_data(
         return qr_data
 
     if image is None:
-        if qr_data:
+        if qr_used:
             raise ReceiptRejected("По QR-коду не удалось получить состав чека — пришлите фото чека")
         raise ReceiptRejected("QR-код не распознан как фискальный — пришлите фото чека")
 

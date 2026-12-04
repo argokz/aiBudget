@@ -67,12 +67,16 @@ async def test_fiscal_page_kz(fake_ai):
     assert fake_ai.calls == ["ReceiptExtraction"]
 
 
-@respx.mock
 async def test_fiscal_page_redirect_outside_whitelist(fake_ai):
-    respx.get(KZ_URL).mock(return_value=httpx.Response(302, headers={"location": "https://evil.com/x"}))
-    respx.get("https://evil.com/x").mock(return_value=httpx.Response(200, text="<p>" + "x" * 500 + "</p>"))
-    async with httpx.AsyncClient() as http:
+    requested = []
+
+    def redirect(request: httpx.Request) -> httpx.Response:
+        requested.append(str(request.url))
+        return httpx.Response(302, headers={"location": "https://evil.com/x"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(redirect)) as http:
         assert await FiscalPageHandler().fetch(KZ_URL, http) is None
+    assert requested == [KZ_URL]
     assert fake_ai.calls == []
 
 
@@ -82,4 +86,40 @@ async def test_fiscal_page_spa_stub_falls_back(fake_ai):
     async with httpx.AsyncClient() as http:
         data, used = await fetch_from_qr([UZ_URL], http)
     assert data is None and used == UZ_URL  # распознан как фискальный, но данных нет → пойдём по фото
+    assert fake_ai.calls == []
+
+@respx.mock
+async def test_second_qr_can_provide_items(fake_ai):
+    respx.get(UZ_URL).mock(return_value=httpx.Response(404))
+    respx.get(KZ_URL).mock(return_value=httpx.Response(200, text="<p>Молоко 650 тенге</p>" * 8))
+    async with httpx.AsyncClient() as http:
+        data, used = await fetch_from_qr([UZ_URL, KZ_URL], http)
+    assert used == KZ_URL and data.items
+
+
+async def test_fiscal_page_follows_relative_redirect(fake_ai):
+    requested = []
+
+    def portal(request: httpx.Request) -> httpx.Response:
+        requested.append(request.url.path)
+        if request.url.path == "/t/":
+            return httpx.Response(301, headers={"location": "/receipt"})
+        return httpx.Response(200, text="<p>Молоко 650 тенге</p>" * 8)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(portal)) as http:
+        data = await FiscalPageHandler().fetch(KZ_URL, http)
+
+    assert requested == ["/t/", "/receipt"]
+    assert data and data.items
+
+
+async def test_fiscal_page_drops_oversized_response(fake_ai):
+    from app.services.receipts.qr.fiscal_page import MAX_PAGE_BYTES
+
+    def portal(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"x" * (MAX_PAGE_BYTES + 1))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(portal)) as http:
+        assert await FiscalPageHandler().fetch(KZ_URL, http) is None
+
     assert fake_ai.calls == []

@@ -210,3 +210,11 @@ cd backend && .venv/bin/python -m scripts.run_scheduled leftover   # напом�
 ## Дальше по плану
 
 - Точные парсеры других ОФД Казахстана — Kaspi, Транстелеком, WebKassa и др. (нужны реальные чеки этих ОФД).
+
+Для разбора новой партии можно локально посмотреть домен и имена параметров QR. Команда читает фото с диска,
+не обращается к ОФД или Claude и не выводит значения фискальных реквизитов.
+
+```bash
+cd backend
+.venv/bin/python -m scripts.inspect_receipt_qr tests/fixtures/private/*.jpg
+```

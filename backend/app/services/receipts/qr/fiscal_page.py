@@ -7,7 +7,7 @@
 
 import json
 import logging
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 from bs4 import BeautifulSoup
@@ -17,6 +17,7 @@ from app.services.receipts.extract import extraction_to_data, extract_from_text
 
 log = logging.getLogger(__name__)
 
+MAX_REDIRECTS = 3
 MAX_PAGE_BYTES = 2_000_000
 MAX_TEXT_CHARS = 40_000
 MIN_TEXT_CHARS = 80  # меньше — скорее всего SPA-заглушка без данных
@@ -41,9 +42,12 @@ FISCAL_DOMAINS: dict[str, tuple[str, ...]] = {
 def host_country(url: str) -> str | None:
     try:
         parts = urlsplit(url.strip())
+        port = parts.port
     except ValueError:
         return None
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+        return None
+    if port is not None and port != (443 if parts.scheme == "https" else 80):
         return None
     host = parts.hostname.lower()
     for country, domains in FISCAL_DOMAINS.items():
@@ -76,19 +80,33 @@ class FiscalPageHandler:
     async def fetch(self, text: str, http: httpx.AsyncClient) -> ReceiptData | None:
         url = text.strip()
         country = host_country(url)
-        resp = await http.get(url, follow_redirects=True, timeout=20)
-        if host_country(str(resp.url)) is None:  # редирект увёл на сторонний сайт
-            log.warning("fiscal redirect left whitelist: %s", resp.url)
+        if country is None:
             return None
-        if resp.status_code != 200 or len(resp.content) > MAX_PAGE_BYTES:
-            return None
-        ctype = resp.headers.get("content-type", "")
-        if "json" in ctype:
-            page_text = json.dumps(resp.json(), ensure_ascii=False)[:MAX_TEXT_CHARS]
+        for _ in range(MAX_REDIRECTS + 1):
+            async with http.stream("GET", url, follow_redirects=False, timeout=20) as response:
+                if response.has_redirect_location:
+                    target = urljoin(url, response.headers["location"])
+                    if host_country(target) != country or (url.startswith("https:") and target.startswith("http:")):
+                        log.warning("Fiscal portal redirect rejected")
+                        return None
+                    url = target
+                    continue
+                if response.status_code != 200:
+                    return None
+                body = bytearray()
+                async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                    if len(body) + len(chunk) > MAX_PAGE_BYTES:
+                        return None
+                    body.extend(chunk)
+                if "json" in response.headers.get("content-type", ""):
+                    page_text = json.dumps(json.loads(body), ensure_ascii=False)[:MAX_TEXT_CHARS]
+                else:
+                    page_text = html_to_text(body.decode(response.encoding or "utf-8", errors="replace"))
+                break
         else:
-            page_text = html_to_text(resp.text)
+            return None
         if len(page_text) < MIN_TEXT_CHARS:
-            log.info("fiscal page too short (%d chars), likely JS-only: %s", len(page_text), url)
+            log.info("Fiscal page too short (%d chars)", len(page_text))
             return None
         extraction = await extract_from_text(page_text, country_hint=country)
         if not extraction.is_receipt or not extraction.items:

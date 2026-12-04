@@ -27,6 +27,7 @@ def is_fiscal_qr(text: str) -> bool:
 
 async def fetch_from_qr(texts: list[str], http: httpx.AsyncClient) -> tuple[ReceiptData | None, str | None]:
     """Возвращает (данные, исходный текст QR). Рекламные/посторонние QR игнорируются."""
+    fallback: tuple[ReceiptData | None, str | None] = (None, None)
     for text in texts:
         for handler in HANDLERS:
             if not handler.match(text):
@@ -34,10 +35,12 @@ async def fetch_from_qr(texts: list[str], http: httpx.AsyncClient) -> tuple[Rece
             try:
                 data = await handler.fetch(text, http)
             except (httpx.HTTPError, ValueError, KeyError, AIError) as e:
-                log.warning("QR handler %s failed: %s", handler.name, e)
+                log.warning("QR handler %s failed (%s)", handler.name, type(e).__name__)
                 data = None
-            if data is not None:
+            if data is not None and data.items:
                 return data, text
-            # обработчик узнал QR, но данных нет — запомним текст для шапки/дубликатов
-            return None, text
-    return None, None
+            if fallback[1] is None or (fallback[0] is None and data is not None):
+                fallback = data, text
+            # На снимке могут быть другие QR. Для этого QR сохраняем приоритет обработчика.
+            break
+    return fallback
