@@ -141,13 +141,18 @@ void main() {
     ));
     await tester.pumpAndSettle();
     // отчёт недели — на главной
-    await tester.tap(find.widgetWithText(FilledButton, 'Отчёт'));
+    final reportButton = find.widgetWithText(FilledButton, 'Отчёт');
+    await Scrollable.ensureVisible(tester.element(reportButton), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(reportButton);
     await tester.pumpAndSettle();
     expect(api.reportCalls, 1);
     expect(find.text('Сладкое подорожало вашему бюджету'), findsOneWidget);
     expect(find.text('≈ 6 000 ₸ в месяц'.replaceAll(' 000', '\u00a0000')), findsOneWidget);
     expect(find.text('Совет: Составляйте список.'), findsOneWidget);
 
+    await Scrollable.ensureVisible(tester.element(find.text('Аналитика')), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Аналитика'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Не по списку'), findsOneWidget);

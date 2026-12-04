@@ -240,9 +240,15 @@ class SelectedDay extends Notifier<DateTime?> {
 
 final diaryDayProvider = NotifierProvider<SelectedDay, DateTime?>(SelectedDay.new);
 
-final diaryProvider = StreamProvider<DiaryDay>((ref) async* {
-  await ref.watch(authProvider.future);
+final todayDiaryProvider = StreamProvider<DiaryDay>((ref) => _diary(ref, null));
+
+final diaryProvider = StreamProvider<DiaryDay>((ref) {
   final day = ref.watch(diaryDayProvider);
+  return _diary(ref, day);
+});
+
+Stream<DiaryDay> _diary(Ref ref, DateTime? day) async* {
+  await ref.watch(authProvider.future);
   yield* _swr(
     ref,
     '/me/health/diary',
@@ -250,7 +256,7 @@ final diaryProvider = StreamProvider<DiaryDay>((ref) async* {
     (j) => DiaryDay.fromJson(_map(j)),
     query: {if (day != null) 'day': day.toIso8601String().substring(0, 10)},
   );
-});
+}
 
 final pantryProvider = FutureProvider<List<PantryItem>>((ref) async {
   final household = await ref.watch(currentHouseholdProvider.future);

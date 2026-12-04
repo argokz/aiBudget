@@ -10,6 +10,7 @@ import '../analytics/savings_card.dart';
 import '../analytics/weekly_report_card.dart';
 import '../design/components.dart';
 import '../design/tokens.dart';
+import '../widgets.dart';
 import '../money/budgets_tab.dart' show LeftoverCard;
 import '../receipts/add_receipt.dart';
 import '../receipts/receipts_screen.dart';
@@ -33,21 +34,50 @@ class HomeScreen extends ConsumerWidget {
         bottom: false,
         child: RefreshIndicator(
           onRefresh: () => _refresh(ref),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.xxl),
-            children: const [
-              _Header(),
-              SizedBox(height: Gap.l),
-              _HeroCard(),
-              SizedBox(height: Gap.l),
-              _QuickActions(),
-              SizedBox(height: Gap.l),
-              LeftoverCard(),
-              WeeklyReportCard(),
-              SavingsCard(),
-              _HealthToday(),
-              _RecentReceipts(),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const primary = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _HeroCard(),
+                  SizedBox(height: Gap.m),
+                  _QuickActions(),
+                  SizedBox(height: Gap.l),
+                  _RecentReceipts(),
+                ],
+              );
+              const secondary = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [LeftoverCard(), _HealthToday(), WeeklyReportCard(), SavingsCard()],
+              );
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  ((constraints.maxWidth - 1080) / 2).clamp(Gap.l, double.infinity),
+                  Gap.m,
+                  ((constraints.maxWidth - 1080) / 2).clamp(Gap.l, double.infinity),
+                  Gap.xxl,
+                ),
+                children: [
+                  const _Header(),
+                  const SizedBox(height: Gap.l),
+                  if (constraints.maxWidth >= 840)
+                    const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: primary),
+                        SizedBox(width: Gap.l),
+                        Expanded(flex: 2, child: secondary),
+                      ],
+                    )
+                  else ...[
+                    primary,
+                    const SizedBox(height: Gap.l),
+                    secondary,
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -120,74 +150,76 @@ class _HeroCard extends ConsumerWidget {
         onTap: () => context.push('/analytics'),
         child: Padding(
           padding: const EdgeInsets.all(Gap.xl),
-          child: AnimatedSwitcher(
-            duration: Motion.of(context, Motion.normal),
-            child: !summary.hasValue
-                ? SizedBox(
-                    key: const ValueKey('loading'),
-                    height: 112,
-                    child: Skeleton(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(width: 140, height: 14, color: onHero.withValues(alpha: 0.2)),
-                          const SizedBox(height: Gap.m),
-                          Container(width: 200, height: 34, color: onHero.withValues(alpha: 0.2)),
-                        ],
-                      ),
-                    ),
-                  )
-                : Column(
-                    key: const ValueKey('data'),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              capitalize(tr('Потрачено {0}', [monthIn(DateTime.now())])),
-                              style: text.bodyMedium?.copyWith(color: onHero.withValues(alpha: 0.85)),
+          child: summary.hasError && !summary.hasValue
+              ? AppCard(child: ErrorView(summary.error!, onRetry: () => ref.invalidate(monthSummaryProvider)))
+              : AnimatedSwitcher(
+                  duration: Motion.of(context, Motion.normal),
+                  child: !summary.hasValue
+                      ? SizedBox(
+                          key: const ValueKey('loading'),
+                          height: 112,
+                          child: Skeleton(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(width: 140, height: 14, color: onHero.withValues(alpha: 0.2)),
+                                const SizedBox(height: Gap.m),
+                                Container(width: 200, height: 34, color: onHero.withValues(alpha: 0.2)),
+                              ],
                             ),
                           ),
-                          Icon(Icons.chevron_right, color: onHero.withValues(alpha: 0.85)),
-                        ],
-                      ),
-                      const SizedBox(height: Gap.xs),
-                      MoneyText(
-                        summary.requireValue.total,
-                        currency,
-                        style: text.displaySmall?.copyWith(fontWeight: FontWeight.w700, color: onHero),
-                      ),
-                      const SizedBox(height: Gap.l),
-                      if (total != null) ...[
-                        AnimatedBar(
-                          value: total.percent / 100,
-                          color: total.level == BudgetLevel.over ? const Color(0xFFFFB4AB) : onHero,
-                          background: onHero.withValues(alpha: 0.22),
-                        ),
-                        const SizedBox(height: Gap.s),
-                        Text(
-                          total.level == BudgetLevel.over
-                              ? tr('Лимит {0} превышен', [money(total.limit, currency, round: true)])
-                              : tr('из {0}{1}', [
-                                  money(total.limit, currency, round: true),
-                                  total.dailyAllowance != null
-                                      ? tr(' · ~{0} в день', [money(total.dailyAllowance, currency, round: true)])
-                                      : '',
+                        )
+                      : Column(
+                          key: const ValueKey('data'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    capitalize(tr('Потрачено {0}', [monthIn(DateTime.now())])),
+                                    style: text.bodyMedium?.copyWith(color: onHero.withValues(alpha: 0.85)),
+                                  ),
+                                ),
+                                Icon(Icons.chevron_right, color: onHero.withValues(alpha: 0.85)),
+                              ],
+                            ),
+                            const SizedBox(height: Gap.xs),
+                            MoneyText(
+                              summary.requireValue.total,
+                              currency,
+                              style: text.displaySmall?.copyWith(fontWeight: FontWeight.w700, color: onHero),
+                            ),
+                            const SizedBox(height: Gap.l),
+                            if (total != null) ...[
+                              AnimatedBar(
+                                value: total.percent / 100,
+                                color: total.level == BudgetLevel.over ? const Color(0xFFFFB4AB) : onHero,
+                                background: onHero.withValues(alpha: 0.22),
+                              ),
+                              const SizedBox(height: Gap.s),
+                              Text(
+                                total.level == BudgetLevel.over
+                                    ? tr('Лимит {0} превышен', [money(total.limit, currency, round: true)])
+                                    : tr('из {0}{1}', [
+                                        money(total.limit, currency, round: true),
+                                        total.dailyAllowance != null
+                                            ? tr(' · ~{0} в день', [money(total.dailyAllowance, currency, round: true)])
+                                            : '',
+                                      ]),
+                                style: text.bodySmall?.copyWith(color: onHero.withValues(alpha: 0.85)),
+                              ),
+                            ] else
+                              Text(
+                                tr('{0} чеков · средний {1}', [
+                                  summary.requireValue.receipts,
+                                  money(summary.requireValue.avgReceipt, currency, round: true),
                                 ]),
-                          style: text.bodySmall?.copyWith(color: onHero.withValues(alpha: 0.85)),
+                                style: text.bodySmall?.copyWith(color: onHero.withValues(alpha: 0.85)),
+                              ),
+                          ],
                         ),
-                      ] else
-                        Text(
-                          tr('{0} чеков · средний {1}', [
-                            summary.requireValue.receipts,
-                            money(summary.requireValue.avgReceipt, currency, round: true),
-                          ]),
-                          style: text.bodySmall?.copyWith(color: onHero.withValues(alpha: 0.85)),
-                        ),
-                    ],
-                  ),
-          ),
+                ),
         ),
       ),
     );
@@ -229,7 +261,7 @@ class _HealthToday extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final day = ref.watch(diaryProvider).value;
+    final day = ref.watch(todayDiaryProvider).value;
     final target = day?.targets.kcal;
     if (day == null || target == null) return const SizedBox.shrink();
     final text = Theme.of(context).textTheme;
@@ -271,6 +303,9 @@ class _RecentReceipts extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final receipts = ref.watch(receiptsProvider);
     final list = receipts.value;
+    if (receipts.hasError && list == null) {
+      return AppCard(child: ErrorView(receipts.error!, onRetry: () => ref.invalidate(receiptsProvider)));
+    }
     if (list == null) {
       return const Skeleton(
         child: Column(

@@ -42,7 +42,8 @@ void main() {
     expect(find.textContaining('Можно экономить ~200'), findsOneWidget);
     expect(find.text('в Small на 10% дешевле'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Молоко 3.2% 1 л'));
+    await Scrollable.ensureVisible(tester.element(find.text('Молоко 3.2% 1 л')), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Молоко 3.2% 1 л'));
     await tester.pumpAndSettle();
     expect(find.text('Где дешевле'), findsOneWidget);

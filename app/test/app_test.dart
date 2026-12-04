@@ -45,6 +45,20 @@ void main() {
     expect(find.text('4\u00a0370 ₸'), findsWidgets);
   });
 
+  testWidgets('на широком экране расходы и чеки слева, отчёт справа', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final api = FakeApi(receiptList: [receiptJson()]);
+    await tester.pumpWidget(app(api, MemoryTokenStorage('token')));
+    await tester.pumpAndSettle();
+
+    final receipt = tester.getCenter(find.text('Magnum'));
+    final report = tester.getCenter(find.text('Отчёт'));
+    expect(receipt.dx, lessThan(report.dx));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('карточка чека: позиции, КБЖУ, пометки', (tester) async {
     final api = FakeApi(receiptList: [receiptJson()]);
     await tester.pumpWidget(app(api, MemoryTokenStorage('token')));

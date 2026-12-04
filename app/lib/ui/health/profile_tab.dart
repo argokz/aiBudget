@@ -60,7 +60,10 @@ class TargetsCard extends StatelessWidget {
               Text(tr('{0} ккал в день', [t.kcal]), style: text.headlineSmall),
               Text(tr('{0} · Б {1} · Ж {2} · У {3} г', [t.goal.title, t.protein, t.fat, t.carbs])),
               const SizedBox(height: 4),
-              Text(tr('ИМТ {0} — {1} · расход ~{2} ккал', [t.bmi, tr(t.bmiCategory ?? ''), t.tdee]), style: text.bodySmall),
+              Text(
+                tr('ИМТ {0} — {1} · расход ~{2} ккал', [t.bmi, tr(t.bmiCategory ?? ''), t.tdee]),
+                style: text.bodySmall,
+              ),
               if (t.weeksToTarget != null)
                 Text(tr('До цели примерно {0} нед. в безопасном темпе', [t.weeksToTarget]), style: text.bodySmall),
             ],
@@ -122,6 +125,7 @@ class _WeightChart extends ConsumerWidget {
                       ref.invalidate(weightHistoryProvider);
                       ref.invalidate(healthProfileProvider);
                       ref.invalidate(diaryProvider);
+                      ref.invalidate(todayDiaryProvider);
                     } catch (e) {
                       if (context.mounted) showError(context, e);
                     }
@@ -228,6 +232,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
       ref.invalidate(healthProfileProvider);
       ref.invalidate(weightHistoryProvider);
       ref.invalidate(diaryProvider);
+      ref.invalidate(todayDiaryProvider);
       if (mounted) showError(context, tr('Профиль сохранён'));
     } catch (e) {
       if (mounted) showError(context, e);

@@ -224,6 +224,7 @@ class _MealSection extends ConsumerWidget {
                 if (context.mounted) showError(context, err);
               }
               ref.invalidate(diaryProvider);
+              ref.invalidate(todayDiaryProvider);
             },
             child: ListTile(
               contentPadding: EdgeInsets.zero,
@@ -326,6 +327,7 @@ Future<void> _estimateAndConfirm(
     await api.addFood(item, day: day);
   }
   ref.invalidate(diaryProvider);
+  ref.invalidate(todayDiaryProvider);
 }
 
 /// Подтверждение оценки ИИ: можно убрать позицию или поправить граммы (КБЖУ пересчитаются пропорционально).
@@ -462,4 +464,5 @@ Future<void> _fromPantry(BuildContext context, WidgetRef ref, DateTime? day) asy
   if (grams == null) return;
   await ref.read(apiProvider).addFoodFromProduct(product.productId, grams, day: day);
   ref.invalidate(diaryProvider);
+  ref.invalidate(todayDiaryProvider);
 }
