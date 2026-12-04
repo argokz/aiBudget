@@ -371,4 +371,11 @@ const enStrings = <String, String>{
   'Язык': 'Language',
   ' · ~{0} в день': ' · ~{0} a day',
   ' · сахар {0} г': ' · sugar {0} g',
+  'Магазин, адрес или № чека': 'Store, address or receipt no.',
+  'Закрыть поиск': 'Close search',
+  'Найти чек': 'Find a receipt',
+  'Проверить · {0}': 'Needs attention · {0}',
+  'Чеки не найдены': 'No receipts found',
+  'Измените запрос или сбросьте фильтр': 'Change the search or reset the filter',
+  'Сбросить поиск и фильтр': 'Reset search and filter',
 };

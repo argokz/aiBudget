@@ -105,4 +105,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('На фото не найден кассовый чек'), findsOneWidget);
   });
+
+  testWidgets('лента фильтрует чеки по статусу и ищет по номеру', (tester) async {
+    final failed = receiptJson(status: 'failed', id: 7)..['store'] = null;
+    final api = FakeApi(receiptList: [receiptJson(), failed]);
+    await tester.pumpWidget(app(api, MemoryTokenStorage('token')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Чеки').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Проверить · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Чек №7'), findsOneWidget);
+    expect(find.text('Magnum'), findsNothing);
+
+    await tester.tap(find.byTooltip('Найти чек'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '№5');
+    await tester.pumpAndSettle();
+    expect(find.text('Чеки не найдены'), findsOneWidget);
+
+    await tester.tap(find.text('Проверить · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Magnum'), findsOneWidget);
+    expect(find.text('Чек №7'), findsNothing);
+  });
 }

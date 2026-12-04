@@ -22,10 +22,32 @@ class ReceiptsScreen extends ConsumerStatefulWidget {
 
 class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
   Timer? _poll;
+  final _search = TextEditingController();
+  bool _searchOpen = false;
+  bool _needsAttention = false;
+
+  bool _requiresAction(Receipt receipt) =>
+      receipt.status == ReceiptStatus.failed || receipt.status == ReceiptStatus.needsReview;
+
+  List<Receipt> _visible(List<Receipt> receipts) {
+    final query = _search.text.trim().toLowerCase().replaceFirst(RegExp(r'^[#№]\s*'), '');
+    return receipts.where((receipt) {
+      if (_needsAttention && !_requiresAction(receipt)) return false;
+      if (query.isEmpty) return true;
+      final store = receipt.store;
+      return receipt.id.toString() == query ||
+          [
+            store?.title,
+            store?.name,
+            store?.address,
+          ].whereType<String>().any((value) => value.toLowerCase().contains(query));
+    }).toList();
+  }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -47,18 +69,88 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
     ref.listen(receiptsProvider, (_, next) => next.whenData(_schedulePoll));
 
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Чеки'))),
+      appBar: AppBar(
+        title: _searchOpen
+            ? TextField(
+                controller: _search,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(hintText: tr('Магазин, адрес или № чека')),
+                onChanged: (_) => setState(() {}),
+              )
+            : Text(tr('Чеки')),
+        actions: [
+          IconButton(
+            tooltip: _searchOpen ? tr('Закрыть поиск') : tr('Найти чек'),
+            icon: Icon(_searchOpen ? Icons.close : Icons.search),
+            onPressed: () => setState(() {
+              _searchOpen = !_searchOpen;
+              if (!_searchOpen) _search.clear();
+            }),
+          ),
+          const SizedBox(width: Gap.s),
+        ],
+      ),
       body: AsyncSwitcher(
         value: receipts,
         onRetry: () => ref.invalidate(receiptsProvider),
         loading: const ListSkeleton(header: false, rows: 8),
-        data: (list) => RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(receiptsProvider);
-            await ref.read(receiptsProvider.future);
-          },
-          child: list.isEmpty ? const _EmptyReceipts() : ReceiptGroups(receipts: list),
-        ),
+        data: (list) {
+          final visible = _visible(list);
+          final attention = list.where(_requiresAction).length;
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                children: [
+                  if (attention > 0 || _needsAttention)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.s),
+                        child: FilterChip(
+                          label: Text(tr('Проверить · {0}', [attention])),
+                          selected: _needsAttention,
+                          onSelected: (selected) => setState(() => _needsAttention = selected),
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: () async {
+                        ref.invalidate(receiptsProvider);
+                        await ref.read(receiptsProvider.future);
+                      },
+                      child: list.isEmpty
+                          ? const _EmptyReceipts()
+                          : visible.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: [
+                                EmptyView(
+                                  icon: Icons.search_off,
+                                  title: tr('Чеки не найдены'),
+                                  subtitle: tr('Измените запрос или сбросьте фильтр'),
+                                ),
+                                Center(
+                                  child: TextButton(
+                                    onPressed: () => setState(() {
+                                      _search.clear();
+                                      _needsAttention = false;
+                                    }),
+                                    child: Text(tr('Сбросить поиск и фильтр')),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : ReceiptGroups(receipts: visible),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -69,6 +161,7 @@ class _EmptyReceipts extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
     children: [
       const SizedBox(height: 60),
       EmptyView(
@@ -94,21 +187,28 @@ class ReceiptGroups extends StatelessWidget {
   const ReceiptGroups({super.key, required this.receipts});
   final List<Receipt> receipts;
 
+  bool _excludedFromTotal(ReceiptStatus status) => status == ReceiptStatus.failed || status == ReceiptStatus.processing;
+
   @override
   Widget build(BuildContext context) {
-    final groups = <(DateTime, List<Receipt>)>[];
-    for (final r in receipts) {
-      final d = DateTime(r.date.year, r.date.month, r.date.day);
-      if (groups.isEmpty || groups.last.$1 != d) groups.add((d, []));
-      groups.last.$2.add(r);
+    final byDay = <DateTime, List<Receipt>>{};
+    for (final receipt in receipts) {
+      final date = receipt.date;
+      final day = DateTime(date.year, date.month, date.day);
+      (byDay[day] ??= []).add(receipt);
     }
+    final groups = byDay.entries.toList()..sort((a, b) => b.key.compareTo(a.key));
     return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.xxl),
       itemCount: groups.length,
       itemBuilder: (context, i) {
-        final (day, items) = groups[i];
-        final total = items.fold<double>(0, (s, r) => s + (r.total ?? 0));
-        final currency = items.first.currency;
+        final MapEntry(key: day, value: items) = groups[i];
+        final totals = <String, double>{};
+        for (final receipt in items) {
+          if (receipt.total == null || _excludedFromTotal(receipt.status)) continue;
+          totals.update(receipt.currency, (sum) => sum + receipt.total!, ifAbsent: () => receipt.total!);
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -117,7 +217,13 @@ class ReceiptGroups extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(child: Text(dayTitle(day), style: Theme.of(context).textTheme.labelLarge)),
-                  MoneyText(total, currency, style: Theme.of(context).textTheme.labelLarge),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final entry in totals.entries)
+                        MoneyText(entry.value, entry.key, style: Theme.of(context).textTheme.labelLarge, round: false),
+                    ],
+                  ),
                 ],
               ),
             ),
