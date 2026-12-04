@@ -19,7 +19,14 @@ from app.services.goals import GoalError
 from app.services.receipts.create import create_receipt
 from app.services.receipts.pipeline import process_receipt
 from app.services.receipts.summary import receipt_summary
-from app.services.reports import build_weekly_report, last_full_week, period_title, report_text
+from app.services.reports import (
+    build_weekly_report,
+    last_full_week,
+    period_title,
+    report_content,
+    report_text,
+    report_versions,
+)
 from app.services.shopping import matches
 from tests.conftest import receipt_image
 from tests.test_money import _receipt
@@ -184,19 +191,32 @@ async def test_weekly_report_with_ai_and_cache(session, fake_ai):
     again = await build_weekly_report(session, household, now)
     assert again.id == report.id and len(fake_ai.report_inputs) == 1  # второй раз ИИ не вызываем
 
+    # другой язык семьи — дописываем одну версию, русскую не трогаем
+    en = await build_weekly_report(session, household, now, lang="en")
+    assert en.id == report.id and len(fake_ai.report_inputs) == 2
+    assert fake_ai.report_inputs[1].startswith("Write every text field in English")
+    assert set(report_versions(en)) == {"ru", "en"}
+    assert report_text(en, "KZT", "en").startswith("📅 Week of 23–29 Nov") and "(≈ 3 000 ₸ a month)" in report_text(en, "KZT", "en")
+    await build_weekly_report(session, household, now, lang="en")
+    assert len(fake_ai.report_inputs) == 2
+
 
 async def test_weekly_report_fallback_without_ai(session, fake_ai):
     user, household = await _family(session)
     fake_ai.report_error = AIError("нет ключа")
     await _receipt(session, household, user, datetime(2026, 11, 25, 12, tzinfo=ALMATY), [("food.meat", 10000)])
     report = await build_weekly_report(session, household, datetime(2026, 12, 1, 10, tzinfo=ALMATY))
-    assert report.ai is False and "Неделя: 10 000 ₸" in report.data["report"]["headline"]
+    assert report.ai is False and "Неделя: 10 000 ₸" in report_content(report, "ru")[0].headline
+    # шаблон на другом языке — без ИИ, по сохранённым цифрам
+    kk, used_ai = report_content(report, "kk")
+    assert not used_ai and kk.headline == "Апта: 10 000 ₸" and "«Ет және құс»" in kk.summary
 
 
 async def test_empty_week_skips_ai(session, fake_ai):
     user, household = await _family(session)
     report = await build_weekly_report(session, household, datetime(2026, 12, 1, 10, tzinfo=ALMATY))
-    assert "чеков не было" in report.data["report"]["headline"] and fake_ai.report_inputs == []
+    assert "чеков не было" in report_content(report, "ru")[0].headline and fake_ai.report_inputs == []
+    assert report_content(report, "en")[0].headline == "No receipts last week"
 
 
 async def test_scheduled_jobs_send_once(session, fake_ai, monkeypatch):

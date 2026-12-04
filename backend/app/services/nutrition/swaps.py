@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.i18n import t
 from app.models import HealthProfile, Receipt, ReceiptItem, SwapTipLog
 from app.services.analytics import item_grams
 from app.services.tz import as_utc
@@ -73,17 +74,19 @@ def tips_for_items(items: list[ReceiptItem]) -> list[SwapTip]:
     return list(tips.values())
 
 
-def tip_text(tip: SwapTip) -> str:
+def tip_text(tip: SwapTip, lang: str | None = "ru") -> str:
     facts = []
     if tip.kcal:
-        facts.append(f"~{tip.kcal} ккал")
+        facts.append(t(lang, "~{0} ккал", tip.kcal))
     if tip.sugar_g >= 10:
-        facts.append(f"~{tip.sugar_g} г сахара")
-    head = f"В покупке «{', '.join(tip.items[:2])}»" + (f" — {' и '.join(facts)}." if facts else ".")
-    return f"🥗 {head} {tip.text}"
+        facts.append(t(lang, "~{0} г сахара", tip.sugar_g))
+    head = t(lang, "В покупке «{0}»", ", ".join(tip.items[:2])) + (f" — {t(lang, ' и ').join(facts)}." if facts else ".")
+    return f"🥗 {head} {t(lang, tip.text)}"
 
 
-async def push_tip_for_receipt(session: AsyncSession, receipt: Receipt, user_id: int) -> str | None:
+async def push_tip_for_receipt(
+    session: AsyncSession, receipt: Receipt, user_id: int, lang: str | None = "ru"
+) -> str | None:
     """Один совет к уведомлению о чеке — с учётом настроек и паузы между советами."""
     profile = await session.get(HealthProfile, user_id)
     if profile is not None and not profile.tips_enabled:
@@ -101,5 +104,5 @@ async def push_tip_for_receipt(session: AsyncSession, receipt: Receipt, user_id:
         else:
             session.add(SwapTipLog(user_id=user_id, topic=tip.topic, sent_at=now))
         await session.commit()
-        return tip_text(tip) + "\n(Отключить советы: /tips off)"
+        return tip_text(tip, lang) + "\n" + t(lang, "(Отключить советы: /tips off)")
     return None

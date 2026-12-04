@@ -3,7 +3,7 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from app.i18n import category_name, t
+from app.i18n import category_name, localize_text, t
 from app.models import Receipt, ReceiptStatus
 from app.services.tz import as_utc, country_tz
 
@@ -20,7 +20,7 @@ def money(amount: Decimal | float | None, currency: str) -> str:
 
 def receipt_summary(r: Receipt, lang: str = "ru") -> str:
     if r.status == ReceiptStatus.failed:
-        return t(lang, "❌ Чек №{0} не обработан: {1}", r.id, r.error)
+        return t(lang, "❌ Чек №{0} не обработан: {1}", r.id, localize_text(lang, r.error))
     if r.status == ReceiptStatus.processing:
         return t(lang, "⏳ Чек №{0} обрабатывается…", r.id)
 
@@ -58,5 +58,5 @@ def receipt_summary(r: Receipt, lang: str = "ru") -> str:
     if unplanned:
         lines.append(t(lang, "🛒 Не из списка покупок: {0}", money(unplanned, r.currency)))
     if r.status == ReceiptStatus.needs_review and r.review_note:
-        lines.append(f"⚠️ {r.review_note}")
+        lines.append(f"⚠️ {localize_text(lang, r.review_note)}")
     return "\n".join(lines)

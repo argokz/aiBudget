@@ -90,4 +90,27 @@ void main() {
     expect(find.text('Басты'), findsOneWidget); // нижняя панель
     expect(find.text('Чектер'), findsOneWidget);
   });
+
+  testWidgets('язык можно выбрать до входа', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        apiProvider.overrideWithValue(FakeApi()),
+        tokenStorageProvider.overrideWithValue(MemoryTokenStorage()),
+      ],
+      child: const AiBudgetApp(),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Войти'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Язык'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Family budget and nutrition from receipts'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString('lang'), 'en');
+  });
 }

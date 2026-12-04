@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, Editor, Member, SessionDep
+from app.api.deps import CurrentUser, Editor, Lang, Member, SessionDep
 from app.models import FoodEntry, FoodSource, HealthProfile, Household, Product, Report, WeightEntry
 from app.schemas.health import (
     DayOut,
@@ -26,7 +26,7 @@ from app.schemas.health import (
 )
 from app.services.ai.client import AIError, AINotConfigured
 from app.services.nutrition import diary
-from app.services.nutrition.recipes import build_recipes
+from app.services.nutrition.recipes import build_recipes, recipes_for
 from app.services.nutrition.targets import compute_targets
 from app.services.tz import country_tz
 
@@ -158,10 +158,10 @@ def _ai_error(e: AIError) -> HTTPException:
 
 
 @router.post("/me/health/estimate", response_model=EstimateOut)
-async def estimate_text(body: FoodTextIn, user: CurrentUser):
+async def estimate_text(body: FoodTextIn, user: CurrentUser, lang: Lang):
     """Оценка КБЖУ по описанию («тарелка плова и чай с сахаром»). Не сохраняет — клиент подтверждает."""
     try:
-        return EstimateOut(**(await diary.estimate_text(body.text)).model_dump())
+        return EstimateOut(**(await diary.estimate_text(body.text, lang)).model_dump())
     except AIError as e:
         raise _ai_error(e) from e
 
@@ -169,6 +169,7 @@ async def estimate_text(body: FoodTextIn, user: CurrentUser):
 @router.post("/me/health/estimate-photo", response_model=EstimateOut)
 async def estimate_photo(
     user: CurrentUser,
+    lang: Lang,
     file: Annotated[UploadFile, File(description="Фото блюда")],
     comment: Annotated[str | None, Form(max_length=300)] = None,
 ):
@@ -176,7 +177,7 @@ async def estimate_photo(
     if len(data) > MAX_PHOTO:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Фото слишком большое (максимум 10 МБ)")
     try:
-        return EstimateOut(**(await diary.estimate_photo(data, comment)).model_dump())
+        return EstimateOut(**(await diary.estimate_photo(data, comment, lang)).model_dump())
     except AIError as e:
         raise _ai_error(e) from e
 
@@ -190,7 +191,7 @@ async def get_pantry(household_id: int, member: Member, session: SessionDep, day
 
 
 @router.get("/households/{household_id}/recipes", response_model=RecipesOut)
-async def get_recipes(household_id: int, member: Member, session: SessionDep):
+async def get_recipes(household_id: int, member: Member, session: SessionDep, lang: Lang):
     """Рецепты на сегодня, если уже составлены (без вызова ИИ)."""
     household = await session.get(Household, household_id)
     report = await session.scalar(
@@ -198,19 +199,22 @@ async def get_recipes(household_id: int, member: Member, session: SessionDep):
         .order_by(Report.period_start.desc()).limit(1)
     )
     today = datetime.now(UTC).astimezone(country_tz(household.country)).date()
-    if report is None or report.period_start != today:
+    recipes = recipes_for(report, lang) if report is not None and report.period_start == today else None
+    if recipes is None:  # на этом языке ещё не составляли — клиент предложит кнопку «Подобрать»
         pantry_size = len(await diary.pantry(session, household.id))
         return RecipesOut(day=None, recipes=[], pantry_size=pantry_size)
-    return RecipesOut(day=report.period_start, recipes=report.data["recipes"], pantry_size=len(report.data["pantry"]))
+    return RecipesOut(day=report.period_start, recipes=recipes, pantry_size=len(report.data["pantry"]))
 
 
 @router.post("/households/{household_id}/recipes", response_model=RecipesOut)
-async def make_recipes(household_id: int, member: Editor, session: SessionDep, regenerate: bool = False):
+async def make_recipes(
+    household_id: int, member: Editor, session: SessionDep, lang: Lang, regenerate: bool = False
+):
     household = await session.get(Household, household_id)
     try:
-        report = await build_recipes(session, household, force=regenerate)
+        report = await build_recipes(session, household, force=regenerate, lang=lang)
     except AIError as e:
         raise _ai_error(e) from e
     if report is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "За последние 2 недели нет чеков с едой — не из чего готовить")
-    return RecipesOut(day=report.period_start, recipes=report.data["recipes"], pantry_size=len(report.data["pantry"]))
+    return RecipesOut(day=report.period_start, recipes=recipes_for(report, lang), pantry_size=len(report.data["pantry"]))

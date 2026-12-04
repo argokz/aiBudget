@@ -12,13 +12,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import FoodEntry, FoodSource, Household, Meal, Product, Receipt, ReceiptItem, User, WeightEntry
+from app.i18n import AI_LANGUAGE, norm_lang
 from app.services.ai import client as ai
 from app.services.analytics import COUNTED
 from app.services.tz import country_tz
 
 
 class EstimatedFood(BaseModel):
-    title: str = Field(description="Название блюда или продукта по-русски")
+    title: str = Field(description="Название блюда или продукта на языке, указанном в запросе")
     grams: float = Field(description="Вес порции в граммах (или мл для напитков)")
     kcal: float
     protein_g: float
@@ -63,11 +64,12 @@ async def local_today(session: AsyncSession, user: User) -> date:
     return datetime.now(UTC).astimezone(user_tz(await user_household(session, user))).date()
 
 
-async def estimate_text(text: str) -> FoodEstimate:
-    return await ai.parse(FoodEstimate, f"Что съедено: {text}", system=ESTIMATE_SYSTEM, effort="low")
+async def estimate_text(text: str, lang: str | None = "ru") -> FoodEstimate:
+    return await ai.parse(FoodEstimate, f"{AI_LANGUAGE[norm_lang(lang)]}\n\nЧто съедено: {text}",
+                          system=ESTIMATE_SYSTEM, effort="low")
 
 
-async def estimate_photo(image_bytes: bytes, comment: str | None = None) -> FoodEstimate:
+async def estimate_photo(image_bytes: bytes, comment: str | None = None, lang: str | None = "ru") -> FoodEstimate:
     img = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert("RGB")
     img.thumbnail((1600, 1600))
     buf = io.BytesIO()
@@ -75,7 +77,8 @@ async def estimate_photo(image_bytes: bytes, comment: str | None = None) -> Food
     content = [
         {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                      "data": base64.standard_b64encode(buf.getvalue()).decode()}},
-        {"type": "text", "text": "Оцени еду на фото." + (f" Комментарий: {comment}" if comment else "")},
+        {"type": "text", "text": AI_LANGUAGE[norm_lang(lang)] + "\n\nОцени еду на фото."
+         + (f" Комментарий: {comment}" if comment else "")},
     ]
     return await ai.parse(FoodEstimate, content, system=ESTIMATE_SYSTEM, effort="low")
 

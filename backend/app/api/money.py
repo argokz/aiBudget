@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import Admin, Editor, Member, SessionDep
+from app.api.deps import Admin, Editor, Lang, Member, SessionDep
 from app.models import (
     Budget,
     Category,
@@ -45,7 +45,7 @@ from app.services.budgets import Month, budget_statuses, month_leftover, transfe
 from app.services.tz import country_tz
 from app.services.goals import GoalError, contribute, decide_wish, goal_status, ready_at
 from app.services.prices.compare import shopping_hints
-from app.services.reports import build_weekly_report
+from app.services.reports import build_weekly_report, period_title, report_content
 
 router = APIRouter(prefix="/households/{household_id}", tags=["money"])
 
@@ -366,31 +366,33 @@ async def post_leftover(household_id: int, body: LeftoverIn, member: Editor, ses
 # ---------------- Еженедельный отчёт ----------------
 
 
-def _report_out(r: Report) -> ReportOut:
-    body = r.data["report"]
+def _report_out(r: Report, lang: str) -> ReportOut:
+    body, used_ai = report_content(r, lang)
     return ReportOut(
-        id=r.id, title=r.data["title"], period_start=r.period_start, period_end=r.period_end, ai=r.ai,
-        headline=body["headline"], summary=body["summary"], insights=body["insights"], tip=body["tip"],
-        facts=r.data["facts"], created_at=r.created_at,
+        id=r.id, title=period_title(r.period_start, r.period_end, lang), period_start=r.period_start,
+        period_end=r.period_end, ai=used_ai, headline=body.headline, summary=body.summary,
+        insights=[i.model_dump() for i in body.insights], tip=body.tip, facts=r.data["facts"], created_at=r.created_at,
     )
 
 
 @router.get("/reports", response_model=list[ReportOut])
-async def list_reports(household_id: int, member: Member, session: SessionDep, limit: int = 8):
+async def list_reports(household_id: int, member: Member, session: SessionDep, lang: Lang, limit: int = 8):
     reports = (
         await session.scalars(
             select(Report).where(Report.household_id == household_id, Report.kind == "weekly")
             .order_by(Report.period_start.desc()).limit(min(limit, 52))
         )
     ).all()
-    return [_report_out(r) for r in reports]
+    return [_report_out(r, lang) for r in reports]
 
 
 @router.post("/reports/weekly", response_model=ReportOut)
-async def weekly_report(household_id: int, member: Member, session: SessionDep, regenerate: bool = False):
+async def weekly_report(
+    household_id: int, member: Member, session: SessionDep, lang: Lang, regenerate: bool = False
+):
     """Отчёт за прошлую неделю: создаётся один раз, повторный вызов возвращает готовый.
     regenerate=true (для владельца/админа) пересобирает его заново."""
     if regenerate and member.role not in (Role.owner, Role.admin):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Пересобрать отчёт может владелец или администратор")
     household = await session.get(Household, household_id)
-    return _report_out(await build_weekly_report(session, household, force=regenerate))
+    return _report_out(await build_weekly_report(session, household, force=regenerate, lang=lang), lang)

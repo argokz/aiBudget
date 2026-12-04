@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/auth.dart';
+import '../../state/lang.dart';
 import '../../l10n/l10n.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -52,6 +53,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
+      appBar: AppBar(actions: const [_LanguageMenu(), SizedBox(width: 8)]),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -115,6 +117,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+
+/// Язык до входа: компактное меню в углу, чтобы не перегружать форму.
+class _LanguageMenu extends ConsumerWidget {
+  const _LanguageMenu();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(langProvider);
+    return PopupMenuButton<AppLang>(
+      tooltip: tr('Язык'),
+      initialValue: lang,
+      onSelected: (l) => ref.read(langProvider.notifier).set(l),
+      itemBuilder: (_) => [for (final l in AppLang.values) PopupMenuItem(value: l, child: Text(l.title))],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.translate, size: 20),
+          const SizedBox(width: 6),
+          Text(lang.title),
+        ]),
       ),
     );
   }

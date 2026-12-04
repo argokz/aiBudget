@@ -53,7 +53,7 @@ async def run_and_notify(receipt_id: int, notify: bool = True) -> None:
             text = receipt_summary(receipt, user.language)
             if receipt.status in (ReceiptStatus.done, ReceiptStatus.needs_review):
                 try:
-                    if tip := await push_tip_for_receipt(session, receipt, user.id):
+                    if tip := await push_tip_for_receipt(session, receipt, user.id, user.language):
                         text += "\n\n" + tip
                 except Exception:
                     log.exception("swap tip failed for receipt %s", receipt_id)

@@ -25,10 +25,14 @@ class AiBudgetApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lang = ref.watch(langProvider);
-    // Язык не выбран на устройстве — берём из профиля пользователя на сервере.
+    // Язык не выбран на устройстве — берём из профиля пользователя на сервере;
+    // выбран (например, на экране входа) — сохраняем его в профиль, чтобы бот говорил так же.
     ref.listen(authProvider, (_, next) {
       final user = next.value;
-      if (user != null && !langChosenLocally && user.language != currentLang.code) {
+      if (user == null || user.language == currentLang.code) return;
+      if (langChosenLocally) {
+        ref.read(apiProvider).updateMe(language: currentLang.code).ignore();
+      } else {
         ref.read(langProvider.notifier).set(AppLang.fromCode(user.language), remember: false);
       }
     });

@@ -62,3 +62,85 @@ def test_t_and_helpers():
     for lang in ("ru", "kk", "en"):
         labels = {b.text for row in bot.main_kb(lang).keyboard for b in row}
         assert t(lang, "📊 Статистика") in labels
+
+
+SERVER_SOURCES = [p for p in APP.rglob("*.py") if p.name not in ("i18n.py",)]
+NOT_USER_FACING = {"JWT_SECRET не задан или короче 32 символов — задайте его в .env", "TELEGRAM_BOT_TOKEN не задан"}
+
+
+def _error_template(node: ast.AST) -> str | None:
+    """Русский текст ошибки как ключ: f"…{x}…" → "…{0}…"."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        out, i = [], 0
+        for part in node.values:
+            if isinstance(part, ast.Constant):
+                out.append(part.value)
+            else:
+                out.append(f"{{{i}}}")
+                i += 1
+        return "".join(out)
+    return None
+
+
+def test_every_server_error_is_translated():
+    from app.i18n import SERVER
+
+    found = set()
+    for path in SERVER_SOURCES:
+        for node in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(node, ast.Call):
+                continue
+            name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+            if not (name == "HTTPException" or name.endswith(("Error", "Rejected", "Configured"))):
+                continue
+            for arg in node.args:
+                text = _error_template(arg)
+                if text and re.search("[А-Яа-яЁё]", text) and text not in NOT_USER_FACING:
+                    found.add(text)
+    assert len(found) > 40
+    assert sorted(found - set(SERVER)) == []
+    # сохранённые в БД пометки и советы-замены
+    from app.services.nutrition.swaps import RULES
+
+    assert {r.text for r in RULES} <= set(SERVER)
+    assert {"Не удалось определить категории — уточните вручную", "Внутренняя ошибка обработки чека"} <= set(SERVER)
+
+
+def test_localize_stored_text():
+    from app.i18n import lang_from_header, localize_text
+
+    assert localize_text("en", "Не удалось оценить: Claude API недоступен (сеть)") == \
+        "Couldn't estimate: Claude API is unreachable (network)"
+    assert localize_text("kk", "Можно перевести до 12 000 ₸") == "12 000 ₸ дейін аударуға болады"
+    assert localize_text("en", "Этот чек уже добавлен (№5)") == "This receipt has already been added (#5)"
+    assert localize_text("en", "Не удалось определить категории — уточните вручную\n"
+                               "Сумма позиций 100 не совпадает с итогом 120 — проверьте позиции") == \
+        "Couldn't detect categories — please set them manually\nItems add up to 100, but the total is 120 — please check the items"
+    assert localize_text("en", "неизвестный текст") == "неизвестный текст"
+    assert localize_text("ru", "Чек не найден") == "Чек не найден" and localize_text("en", None) is None
+    assert lang_from_header("kk-KZ,ru;q=0.8") == "kk" and lang_from_header("de-DE,en;q=0.5") == "en"
+    assert lang_from_header(None) is None
+
+
+@pytest.fixture
+async def client(session):
+    import httpx
+
+    from app.main import app
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+async def test_api_errors_follow_accept_language(client):
+    body = {"email": "x@example.com", "password": "wrong-password"}
+    r = await client.post("/auth/login", json=body, headers={"Accept-Language": "en"})
+    assert r.status_code == 401 and r.json()["detail"] == "Wrong email or password"
+    r = await client.post("/auth/login", json=body, headers={"Accept-Language": "kk"})
+    assert r.json()["detail"] == "Email немесе құпиясөз қате"
+    r = await client.post("/auth/login", json=body)
+    assert r.json()["detail"] == "Неверный email или пароль"
+    r = await client.get("/auth/me", headers={"Accept-Language": "en"})
+    assert r.status_code == 401 and r.json()["detail"] == "Not authorised"

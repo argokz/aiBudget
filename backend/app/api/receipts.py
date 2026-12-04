@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 
-from app.api.deps import Editor, Member, SessionDep
+from app.api.deps import Editor, Lang, Member, SessionDep
 from app.models import Category, HealthProfile, Receipt, ReceiptItem, ReceiptStatus, Role
 from app.schemas.receipt import ItemUpdate, ReceiptListItem, ReceiptOut, ReceiptQrIn
 from app.services.nutrition.swaps import tip_text, tips_for_items
@@ -88,12 +88,12 @@ async def list_receipts(
 
 
 @router.get("/{receipt_id}", response_model=ReceiptOut)
-async def get_receipt(household_id: int, receipt_id: int, member: Member, session: SessionDep):
+async def get_receipt(household_id: int, receipt_id: int, member: Member, session: SessionDep, lang: Lang):
     receipt = await _get_receipt(session, household_id, receipt_id)
     out = ReceiptOut.model_validate(receipt)
     profile = await session.get(HealthProfile, member.user_id)
     if profile is None or profile.tips_enabled:
-        out.tips = [tip_text(t) for t in tips_for_items(receipt.items)]
+        out.tips = [tip_text(tip, lang) for tip in tips_for_items(receipt.items)]
     return out
 
 

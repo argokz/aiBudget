@@ -2,13 +2,16 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer
 
+from app.i18n import localize_text, request_lang
 from app.models import ReceiptSource, ReceiptStatus
 from app.services.tz import as_utc
 
 # Время всегда отдаём с поясом (UTC), даже если БД вернула наивное значение.
 UtcDatetime = Annotated[datetime, AfterValidator(as_utc)]
+# Причина ошибки / пометка «проверьте» хранятся по-русски и переводятся на язык запроса при отдаче.
+LocalizedText = Annotated[str | None, PlainSerializer(lambda v: localize_text(request_lang.get(), v))]
 
 
 class CategoryOut(BaseModel):
@@ -80,8 +83,8 @@ class ReceiptOut(BaseModel):
     currency: str
     country: str | None
     store: StoreOut | None
-    error: str | None
-    review_note: str | None
+    error: LocalizedText
+    review_note: LocalizedText
     created_at: UtcDatetime
     items: list[ReceiptItemOut] = []
     tips: list[str] = []  # мягкие советы «чем заменить» для вредных покупок

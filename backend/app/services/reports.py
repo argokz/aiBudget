@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.i18n import AI_LANGUAGE, MONTHS_GEN, category_name, norm_lang, t
 from app.models import Household, Report, SavingsGoal, WishDecision, WishlistItem
 from app.services import analytics
 from app.services.ai import client as ai
@@ -25,10 +26,6 @@ from app.services.receipts.summary import money
 from app.services.tz import country_tz
 
 log = logging.getLogger(__name__)
-
-MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября",
-              "ноября", "декабря"]
-
 
 class Insight(BaseModel):
     title: str = Field(description="Короткий заголовок наблюдения, до 50 символов")
@@ -44,7 +41,7 @@ class WeeklyReportAI(BaseModel):
 
 
 SYSTEM = """Ты — доброжелательный финансовый помощник семьи в приложении aiBudget (Казахстан и соседние страны).
-По агрегированным данным о покупках за неделю напиши короткий отчёт на русском.
+По агрегированным данным о покупках за неделю напиши короткий отчёт на языке, указанном в запросе.
 
 Правила:
 - Опирайся только на переданные цифры, ничего не выдумывай. Суммы пиши с валютой (₸, сум, ₽…).
@@ -76,11 +73,12 @@ def _pct(cur: Decimal, prev: Decimal) -> float | None:
     return round(float((cur - prev) / prev * 100), 1) if prev else None
 
 
-def period_title(start: date, end_exclusive: date) -> str:
+def period_title(start: date, end_exclusive: date, lang: str | None = "ru") -> str:
+    months = MONTHS_GEN[norm_lang(lang)]
     last = end_exclusive - timedelta(days=1)
     if start.month == last.month:
-        return f"{start.day}–{last.day} {MONTHS_GEN[last.month - 1]}"
-    return f"{start.day} {MONTHS_GEN[start.month - 1]} – {last.day} {MONTHS_GEN[last.month - 1]}"
+        return f"{start.day}–{last.day} {months[last.month - 1]}"
+    return f"{start.day} {months[start.month - 1]} – {last.day} {months[last.month - 1]}"
 
 
 async def collect_facts(session: AsyncSession, household: Household, start: date, end: date) -> dict:
@@ -119,6 +117,7 @@ async def collect_facts(session: AsyncSession, household: Household, start: date
         "categories": [
             {
                 "name": a.name,
+                "slug": a.key,
                 "amount": f(a.amount),
                 "prev_week": f(prev_by_cat.get(a.name, Decimal(0))),
                 "change_pct": _pct(a.amount, prev_by_cat.get(a.name, Decimal(0))),
@@ -152,85 +151,128 @@ async def collect_facts(session: AsyncSession, household: Household, start: date
     }
 
 
-def fallback_report(facts: dict) -> WeeklyReportAI:
-    """Отчёт по шаблону, если ИИ недоступен."""
+def _cat(c: dict, lang: str) -> str:
+    return category_name(c.get("slug"), lang, c["name"]) if c.get("slug") else t(lang, c["name"])
+
+
+def fallback_report(facts: dict, lang: str | None = "ru") -> WeeklyReportAI:
+    """Отчёт по шаблону, если ИИ недоступен (и для старых отчётов на другом языке)."""
     cur = facts["currency"]
     change = facts["change_vs_prev_week_pct"]
-    trend = "" if change is None else (f", на {abs(change):.0f}% {'больше' if change > 0 else 'меньше'} прошлой недели")
+    trend = "" if change is None else t(
+        lang, ", на {0}% больше прошлой недели" if change > 0 else ", на {0}% меньше прошлой недели", f"{abs(change):.0f}"
+    )
     insights = []
     rising = [c for c in facts["categories"] if c["change_pct"] and c["change_pct"] >= 30 and c["amount"] >= 1000]
     if rising:
         c = max(rising, key=lambda x: x["amount"] - x["prev_week"])
         insights.append(Insight(
-            title=f"Выросли траты: {c['name']}",
-            text=f"{money(c['amount'], cur)} против {money(c['prev_week'], cur)} неделей раньше.",
+            title=t(lang, "Выросли траты: {0}", _cat(c, lang)),
+            text=t(lang, "{0} против {1} неделей раньше.", money(c["amount"], cur), money(c["prev_week"], cur)),
             saving=None,
         ))
     if facts["impulse_total"] > 0:
         insights.append(Insight(
-            title="Спонтанные покупки",
-            text=f"{money(facts['impulse_total'], cur)} ушло на сладкое, снеки, напитки и подобное. "
-            "Попробуйте правило «сначала список, потом магазин».",
+            title=t(lang, "Спонтанные покупки"),
+            text=t(lang, "{0} ушло на сладкое, снеки, напитки и подобное. Попробуйте правило «сначала список, потом магазин».",
+                   money(facts["impulse_total"], cur)),
             saving=round(facts["impulse_total"] * 4 * 0.3),
         ))
     if facts.get("cheaper_elsewhere"):
         c = facts["cheaper_elsewhere"][0]
         insights.append(Insight(
-            title="Можно дешевле",
-            text=f"«{c['product']}» в {c['cheaper_store']} на {c['diff_pct']:.0f}% дешевле, чем вы обычно платите.",
+            title=t(lang, "Можно дешевле"),
+            text=t(lang, "«{0}» в {1} на {2}% дешевле, чем вы обычно платите.", c["product"], c["cheaper_store"],
+                   f"{c['diff_pct']:.0f}"),
             saving=c["monthly_saving"],
         ))
     if facts["wishlist_refused_this_week"] > 0:
         insights.append(Insight(
-            title="Отличное решение 💪",
-            text=f"Отказались от покупок на {money(facts['wishlist_refused_this_week'], cur)}.",
+            title=t(lang, "Отличное решение 💪"),
+            text=t(lang, "Отказались от покупок на {0}.", money(facts["wishlist_refused_this_week"], cur)),
             saving=None,
         ))
     return WeeklyReportAI(
-        headline=f"Неделя: {money(facts['total'], cur)}{trend}",
-        summary=f"Чеков: {facts['receipts']}. Больше всего потратили на "
-        f"«{facts['categories'][0]['name']}»." if facts["categories"] else f"Чеков: {facts['receipts']}.",
+        headline=t(lang, "Неделя: {0}", money(facts["total"], cur) + trend),
+        summary=t(lang, "Чеков: {0}. Больше всего потратили на «{1}».", facts["receipts"], _cat(facts["categories"][0], lang))
+        if facts["categories"] else t(lang, "Чеков: {0}.", facts["receipts"]),
         insights=insights[:3],
-        tip="Сканируйте все чеки семьи — чем полнее данные, тем точнее советы.",
+        tip=t(lang, "Сканируйте все чеки семьи — чем полнее данные, тем точнее советы."),
     )
 
 
+def empty_report(lang: str | None = "ru") -> WeeklyReportAI:
+    return WeeklyReportAI(
+        headline=t(lang, "На прошлой неделе чеков не было"),
+        summary=t(lang, "Сканируйте чеки — и в понедельник придёт разбор трат с советами."),
+        insights=[],
+        tip=t(lang, "Чек можно сфотографировать или отсканировать его QR-код прямо в приложении или в боте."),
+    )
+
+
+async def _write(facts: dict, lang: str, household_id: int) -> tuple[WeeklyReportAI, bool]:
+    """Текст отчёта на языке lang: Claude по цифрам, при сбое — шаблон. Возвращает (отчёт, писал ли ИИ)."""
+    if facts["receipts"] == 0:
+        return empty_report(lang), False
+    try:
+        content = await ai.parse(
+            WeeklyReportAI,
+            AI_LANGUAGE[lang] + "\n\nДанные за неделю (JSON):\n" + json.dumps(facts, ensure_ascii=False),
+            system=SYSTEM,
+            model=get_settings().claude_model,
+            effort="medium",
+        )
+        content.insights = content.insights[:3]
+        return content, True
+    except ai.AIError as e:
+        log.warning("weekly report AI failed for household %s: %s", household_id, e)
+        return fallback_report(facts, lang), False
+
+
+def report_versions(report: Report) -> dict[str, dict]:
+    """{язык: {"report": …, "ai": …}}; старые отчёты (до локализации) — русские."""
+    return report.data.get("langs") or {"ru": {"report": report.data["report"], "ai": report.ai}}
+
+
+def report_content(report: Report, lang: str | None) -> tuple[WeeklyReportAI, bool]:
+    """Отчёт на языке lang без вызова ИИ: готовая версия или шаблон по сохранённым цифрам."""
+    version = report_versions(report).get(norm_lang(lang))
+    if version:
+        return WeeklyReportAI.model_validate(version["report"]), version["ai"]
+    facts = report.data["facts"]
+    return (fallback_report(facts, lang) if facts["receipts"] else empty_report(lang)), False
+
+
+async def ensure_language(session: AsyncSession, report: Report, lang: str | None) -> Report:
+    """Дописать версию отчёта на языке lang (один вызов Claude на язык)."""
+    lang = norm_lang(lang)
+    versions = report_versions(report)
+    if lang in versions:
+        return report
+    content, used_ai = await _write(report.data["facts"], lang, report.household_id)
+    versions = {**versions, lang: {"report": content.model_dump(), "ai": used_ai}}
+    report.data = {k: v for k, v in report.data.items() if k != "report"} | {"langs": versions}
+    await session.commit()
+    return report
+
+
 async def build_weekly_report(
-    session: AsyncSession, household: Household, now: datetime | None = None, force: bool = False
+    session: AsyncSession, household: Household, now: datetime | None = None, force: bool = False,
+    lang: str | None = "ru",
 ) -> Report:
+    """Отчёт за прошлую неделю на языке lang (другие языки дописываются по запросу)."""
+    lang = norm_lang(lang)
     tz = country_tz(household.country)
     start, end = last_full_week(now or datetime.now(UTC), tz)
     existing = await session.scalar(
         select(Report).where(Report.household_id == household.id, Report.kind == "weekly", Report.period_start == start)
     )
     if existing and not force:
-        return existing
+        return await ensure_language(session, existing, lang)
 
     facts = await collect_facts(session, household, start, end)
-    used_ai = False
-    if facts["receipts"] == 0:
-        content = WeeklyReportAI(
-            headline="На прошлой неделе чеков не было",
-            summary="Сканируйте чеки — и в понедельник придёт разбор трат с советами.",
-            insights=[],
-            tip="Чек можно сфотографировать или отсканировать его QR-код прямо в приложении или в боте.",
-        )
-    else:
-        try:
-            content = await ai.parse(
-                WeeklyReportAI,
-                "Данные за неделю (JSON):\n" + json.dumps(facts, ensure_ascii=False),
-                system=SYSTEM,
-                model=get_settings().claude_model,
-                effort="medium",
-            )
-            content.insights = content.insights[:3]
-            used_ai = True
-        except ai.AIError as e:
-            log.warning("weekly report AI failed for household %s: %s", household.id, e)
-            content = fallback_report(facts)
-
-    data = {"facts": facts, "report": content.model_dump(), "title": period_title(start, end)}
+    content, used_ai = await _write(facts, lang, household.id)
+    data = {"facts": facts, "langs": {lang: {"report": content.model_dump(), "ai": used_ai}}}
     if existing:
         existing.data, existing.ai, existing.sent_at = data, used_ai, None
         report = existing
@@ -242,11 +284,12 @@ async def build_weekly_report(
     return report
 
 
-def report_text(report: Report, currency: str) -> str:
-    r = WeeklyReportAI.model_validate(report.data["report"])
-    lines = [f"📅 Неделя {report.data['title']}", "", r.headline, r.summary]
+def report_text(report: Report, currency: str, lang: str | None = "ru") -> str:
+    r, _ = report_content(report, lang)
+    title = period_title(report.period_start, report.period_end, lang)
+    lines = [t(lang, "📅 Неделя {0}", title), "", r.headline, r.summary]
     for i in r.insights:
-        saving = f" (≈ {money(i.saving, currency)} в месяц)" if i.saving else ""
+        saving = t(lang, " (≈ {0} в месяц)", money(i.saving, currency)) if i.saving else ""
         lines += ["", f"• {i.title}{saving}", i.text]
     lines += ["", f"💡 {r.tip}"]
     return "\n".join(lines)

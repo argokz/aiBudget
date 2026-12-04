@@ -210,6 +210,18 @@ async def test_health_api(client, fake_ai, monkeypatch):
     again = (await client.get(f"/households/{hid}/recipes", headers=me)).json()
     assert again["recipes"][0]["title"] == "Курица с гречкой" and len(fake_ai.recipe_inputs) == 1
 
+    # на другом языке рецепты составляются отдельно (и один раз), советы и оценка еды — тоже на нём
+    en = {**me, "Accept-Language": "en-US,en;q=0.9"}
+    assert (await client.get(f"/households/{hid}/recipes", headers=en)).json()["recipes"] == []
+    assert (await client.post(f"/households/{hid}/recipes", headers=en)).status_code == 200
+    assert fake_ai.recipe_inputs[1].startswith("Write every text field in English") and len(fake_ai.recipe_inputs) == 2
+    assert len((await client.get(f"/households/{hid}/recipes", headers=en)).json()["recipes"]) == 1
+    assert (await client.get(f"/households/{hid}/recipes", headers=me)).json()["recipes"][0]["title"] == "Курица с гречкой"
+    tips_en = (await client.get(f"/households/{hid}/receipts/{rid}", headers=en)).json()["tips"]
+    assert tips_en[0].startswith("🥗 In “") and "Craving something sweet?" in tips_en[0]
+    await client.post("/me/health/estimate", headers=en, json={"text": "pilaf"})
+    assert fake_ai.food_inputs[-1].startswith("Write every text field in English")
+
 
 async def test_recipes_without_food(client, fake_ai):
     me = await _register(client, "me@example.com")

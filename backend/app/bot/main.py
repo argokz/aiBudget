@@ -23,7 +23,7 @@ from aiogram.types import (
 )
 
 from app.config import get_settings
-from app.i18n import LANG_TITLES, LANGS, category_name, t, unit_label, variants
+from app.i18n import LANG_TITLES, LANGS, category_name, localize_text, t, unit_label, variants
 from app.db import SessionLocal
 from app.models import (
     FoodEntry,
@@ -44,7 +44,7 @@ from app.services.goals import GoalError, goal_status
 from app.services.reports import build_weekly_report, report_text
 from app.services.shopping import open_items
 from app.services.nutrition import diary
-from app.services.nutrition.recipes import build_recipes
+from app.services.nutrition.recipes import build_recipes, recipes_for
 from app.services.nutrition.targets import compute_targets
 from app.services.tz import country_tz
 from app.services.accounts import (
@@ -127,7 +127,7 @@ async def start(message: Message, command: CommandObject):
                 household = await accept_invite(session, command.args.removeprefix("join_"), user)
                 text = t(lang, "✅ Вы присоединились к «{0}». Чеки теперь попадают в общий бюджет.", household.name) + "\n\n" + text
             except InviteError as e:
-                text = f"⚠️ {e}\n\n" + text
+                text = "⚠️ " + localize_text(lang, str(e)) + "\n\n" + text
         else:
             await active_household(session, user)
         await session.commit()
@@ -183,7 +183,7 @@ async def _submit(message: Message, image: bytes | None = None, ext: str = "jpg"
                 session, household.id, user.id, image=image, image_ext=ext, qr_text=qr_text, lat=lat, lon=lon
             )
         except ReceiptInputError as e:
-            await message.answer(f"⚠️ {e}")
+            await message.answer("⚠️ " + localize_text(lang, str(e)))
             return
     await message.answer(t(lang, "⏳ Чек №{0} принят, распознаю… ({1})", receipt.id, household.name))
     await enqueue_receipt(receipt.id, notify=True)
@@ -202,9 +202,9 @@ async def photo(message: Message, bot: Bot):
         await message.answer(t(lang, "⏳ Смотрю, что на тарелке…"))
         comment = caption.split(maxsplit=1)[1] if " " in caption else None
         try:
-            estimate = await diary.estimate_photo(buf.getvalue(), comment)
+            estimate = await diary.estimate_photo(buf.getvalue(), comment, lang)
         except AIError as e:
-            await message.answer(t(lang, "Не получилось оценить: {0}", e))
+            await message.answer(t(lang, "Не получилось оценить: {0}", localize_text(lang, str(e))))
             return
         await _save_estimate(message, estimate)
         return
@@ -371,8 +371,8 @@ async def weekly(message: Message):
         await message.answer(t(user.language, "⏳ Готовлю отчёт за прошлую неделю…"))
         household, _ = await active_household(session, user)
         await session.commit()
-        report = await build_weekly_report(session, household)
-        text = report_text(report, household.currency)
+        report = await build_weekly_report(session, household, lang=user.language)
+        text = report_text(report, household.currency, user.language)
     await message.answer(text)
 
 
@@ -423,7 +423,7 @@ async def leftover_cb(cb: CallbackQuery):
         try:
             left = await transfer_leftover(session, household, Month.parse(month_key), goal, user.id)
         except GoalError as e:
-            await cb.answer(str(e), show_alert=True)
+            await cb.answer(localize_text(user.language, str(e)), show_alert=True)
             return
         await session.commit()
     await cb.message.edit_reply_markup(reply_markup=None)
@@ -485,9 +485,9 @@ async def eat(message: Message, command: CommandObject):
         return
     await message.answer(t(lang, "⏳ Считаю калории…"))
     try:
-        estimate = await diary.estimate_text(command.args)
+        estimate = await diary.estimate_text(command.args, lang)
     except AIError as e:
-        await message.answer(t(lang, "Не получилось оценить: {0}", e))
+        await message.answer(t(lang, "Не получилось оценить: {0}", localize_text(lang, str(e))))
         return
     await _save_estimate(message, estimate)
 
@@ -563,14 +563,14 @@ async def recipes(message: Message):
         household, _ = await active_household(session, user)
         await session.commit()
         try:
-            report = await build_recipes(session, household)
+            report = await build_recipes(session, household, lang=lang)
         except AIError as e:
-            await message.answer(t(lang, "Не получилось: {0}", e))
+            await message.answer(t(lang, "Не получилось: {0}", localize_text(lang, str(e))))
             return
     if report is None:
         await message.answer(t(lang, "За последние 2 недели нет чеков с едой — пришлите чек, и я подскажу, что приготовить."))
         return
-    for r in report.data["recipes"]:
+    for r in recipes_for(report, lang):
         lines = [t(lang, "👩‍🍳 {0} — {1} мин, {2} ккал/порция", r["title"], r["minutes"], r["kcal_per_serving"]),
                  t(lang, "Из купленного: {0}", ", ".join(r["uses"]))]
         if r["need_to_buy"]:

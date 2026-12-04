@@ -29,13 +29,15 @@ class ApiClient {
       InterceptorsWrapper(
         onRequest: (options, handler) {
           if (token != null) options.headers['Authorization'] = 'Bearer $token';
+          // Сервер отвечает на языке интерфейса: ошибки, отчёт недели, рецепты, советы.
+          options.headers['Accept-Language'] = localeCode;
           handler.next(options);
         },
         onResponse: (response, handler) {
           onConnectivity?.call(true);
           final req = response.requestOptions;
           if (req.method == 'GET' && response.statusCode == 200) {
-            cache?.write(ResponseCache.key(req.path, req.queryParameters), response.data);
+            cache?.write(cacheKey(req.path, req.queryParameters), response.data);
           }
           handler.next(response);
         },
@@ -62,7 +64,7 @@ class ApiClient {
     T Function(dynamic json) parse, {
     Map<String, dynamic>? query,
   }) async* {
-    final key = ResponseCache.key(path, query);
+    final key = cacheKey(path, query);
     final c = cache;
     var shown = false;
     if (c != null && !c.isFresh(key)) {
@@ -96,6 +98,9 @@ class ApiClient {
     }
   }
 
+  /// Ответы с текстами зависят от языка — кэшируем их отдельно для каждого.
+  static String cacheKey(String path, Map<String, dynamic>? query) => '${ResponseCache.key(path, query)}#$localeCode';
+
   static String _message(DioException e) {
     final data = e.response?.data;
     if (data is Map && data['detail'] != null) {
@@ -120,7 +125,7 @@ class ApiClient {
   );
 
   Future<String> register(String email, String password, String name) => _call(
-    () => dio.post('/auth/register', data: {'email': email, 'password': password, 'name': name}),
+    () => dio.post('/auth/register', data: {'email': email, 'password': password, 'name': name, 'language': localeCode}),
     (d) => d['access_token'] as String,
   );
 

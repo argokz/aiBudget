@@ -4,9 +4,14 @@
 Казахский перевод стоит вычитать носителю языка.
 """
 
+import re
+from contextvars import ContextVar
+
 from app.services.categories import TAXONOMY
 
 LANGS = ("ru", "kk", "en")
+# Язык текущего HTTP-запроса (ставит middleware по Accept-Language) — для текстов, сохранённых в БД.
+request_lang: ContextVar[str] = ContextVar("request_lang", default="ru")
 LANG_TITLES = {"ru": "Русский", "kk": "Қазақша", "en": "English"}
 
 
@@ -370,3 +375,230 @@ EN: dict[str, str] = {
 }
 
 _DICTS = {"kk": KK, "en": EN}
+
+
+# ---------------- Тексты сервера: ошибки API, причины отказа по чеку, советы, отчёт по шаблону ----------------
+# ru: (kk, en). Строки с {0}… переводятся и в уже собранном виде (см. localize_text) — так работают
+# HTTPException(detail=str(e)) и тексты, сохранённые в БД (receipt.error, review_note).
+
+SERVER: dict[str, tuple[str, str]] = {
+    # доступ и вход
+    "Не авторизован": ("Авторизация жоқ", "Not authorised"),
+    "Недостаточно прав": ("Құқық жеткіліксіз", "Not enough permissions"),
+    "Неверный email или пароль": ("Email немесе құпиясөз қате", "Wrong email or password"),
+    "Email уже зарегистрирован": ("Бұл email тіркелген", "This email is already registered"),
+    "Неверная подпись Telegram": ("Telegram қолтаңбасы қате", "Invalid Telegram signature"),
+    "Вход через Telegram не настроен": ("Telegram арқылы кіру бапталмаған", "Telegram sign-in isn't configured"),
+    # не найдено
+    "Хозяйство не найдено": ("Топ табылмады", "Household not found"),
+    "Участник не найден": ("Қатысушы табылмады", "Member not found"),
+    "Чек не найден": ("Чек табылмады", "Receipt not found"),
+    "Позиция не найдена": ("Позиция табылмады", "Item not found"),
+    "Товар не найден": ("Тауар табылмады", "Product not found"),
+    "Лимит не найден": ("Лимит табылмады", "Limit not found"),
+    "Копилка не найдена": ("Қор табылмады", "Savings goal not found"),
+    "Желание не найдено": ("Тілек табылмады", "Wish not found"),
+    "Запись не найдена": ("Жазба табылмады", "Entry not found"),
+    "Приглашение не найдено": ("Шақыру табылмады", "Invitation not found"),
+    # права в семье
+    "Удалять можно только свои чеки": ("Тек өз чектеріңізді жоя аласыз", "You can only delete your own receipts"),
+    "Удалить можно только своё желание": ("Тек өз тілегіңізді жоя аласыз", "You can only delete your own wish"),
+    "Только владелец может передать владение": ("Иелікті тек иесі бере алады", "Only the owner can transfer ownership"),
+    "Пополнять копилку может взрослый участник": ("Қорды ересек қатысушы толтыра алады",
+                                                  "Only an adult member can add to savings"),
+    "Пересобрать отчёт может владелец или администратор": ("Есепті иесі немесе әкімші қайта жасай алады",
+                                                           "Only the owner or an admin can rebuild the report"),
+    "Владелец не может покинуть хозяйство — передайте владение": (
+        "Иесі топтан шыға алмайды — иелікті басқаға беріңіз", "The owner can't leave — transfer ownership first"),
+    "Приглашение истекло": ("Шақырудың мерзімі өтті", "The invitation has expired"),
+    "Нельзя пригласить второго владельца": ("Екінші иені шақыруға болмайды", "You can't invite a second owner"),
+    # ввод
+    "Нет такой категории": ("Мұндай санат жоқ", "No such category"),
+    "Пустой список": ("Тізім бос", "The list is empty"),
+    "month в формате ГГГГ-ММ": ("month ЖЖЖЖ-АА форматында", "month must be YYYY-MM"),
+    "bad month": ("Ай қате", "Invalid month"),
+    "date_from должна быть раньше date_to": ("date_from date_to-дан ерте болуы керек",
+                                             "date_from must be before date_to"),
+    "Фото слишком большое (максимум 10 МБ)": ("Фото тым үлкен (ең көбі 10 МБ)", "The photo is too large (max 10 MB)"),
+    "Фото слишком большое (максимум 15 МБ)": ("Фото тым үлкен (ең көбі 15 МБ)", "The photo is too large (max 15 MB)"),
+    "Нужно фото чека или текст QR-кода": ("Чектің фотосы немесе QR-код мәтіні керек",
+                                          "A receipt photo or QR code text is required"),
+    "Для купленного используйте /me/health/diary/product": ("Сатып алынғанға /me/health/diary/product қолданыңыз",
+                                                            "For purchased food use /me/health/diary/product"),
+    "Для этого товара нет данных о калорийности": ("Бұл тауардың калориясы туралы дерек жоқ",
+                                                   "No calorie data for this product"),
+    # деньги
+    "Лимит на эту категорию уже есть": ("Бұл санатқа лимит бар", "There's already a limit for this category"),
+    "Лимит на эту категорию уже есть — измените его": ("Бұл санатқа лимит бар — соны өзгертіңіз",
+                                                       "There's already a limit for this category — edit it instead"),
+    "Сумма не может быть нулевой": ("Сома нөл бола алмайды", "The amount can't be zero"),
+    "Решение по этому желанию уже принято": ("Бұл тілек бойынша шешім қабылданған",
+                                             "This wish has already been decided"),
+    "Остаток можно перевести, когда месяц закончится": ("Қалдықты ай біткенде аударуға болады",
+                                                        "The leftover can be moved once the month is over"),
+    "Остаток за этот месяц уже отправлен в копилку": ("Бұл айдың қалдығы қорға жіберілген",
+                                                      "This month's leftover has already been saved"),
+    "Подождите ещё {0} ч — если желание не пройдёт, покупка того стоит": (
+        "Тағы {0} сағ күтіңіз — тілек басылмаса, сатып алуға тұрарлық",
+        "Wait {0} more h — if you still want it then, it's worth buying"),
+    "Можно перевести до {0}": ("{0} дейін аударуға болады", "You can move up to {0}"),
+    "В копилке только {0} — столько снять нельзя": ("Қорда тек {0} — мұнша алуға болмайды",
+                                                    "Only {0} saved — you can't withdraw that much"),
+    "За последние 2 недели нет чеков с едой — не из чего готовить": (
+        "Соңғы 2 аптада тамақ чектері жоқ — пісіретін ештеңе жоқ",
+        "No food receipts in the last 2 weeks — nothing to cook from"),
+    # ИИ
+    "ИИ не настроен на сервере": ("Серверде ЖИ бапталмаған", "AI isn't configured on the server"),
+    "Не удалось оценить: {0}": ("Бағалау мүмкін болмады: {0}", "Couldn't estimate: {0}"),
+    "Claude API недоступен (сеть)": ("Claude API қолжетімсіз (желі)", "Claude API is unreachable (network)"),
+    "Claude API: превышен лимит запросов, попробуйте позже": ("Claude API: сұраныс лимиті асты, кейінірек көріңіз",
+                                                              "Claude API: rate limit reached, try again later"),
+    "Claude вернул ответ не по схеме": ("Claude жауабы схемаға сәйкес емес", "Claude returned an invalid answer"),
+    "Claude отказался обрабатывать запрос": ("Claude сұранысты өңдеуден бас тартты", "Claude declined the request"),
+    "Ответ Claude обрезан (max_tokens)": ("Claude жауабы қысқартылды (max_tokens)", "Claude's answer was cut off (max_tokens)"),
+    "Claude API ошибка {0}: {1}": ("Claude API қатесі {0}: {1}", "Claude API error {0}: {1}"),
+    "Claude API: нет или неверный ключ (ANTHROPIC_API_KEY)": ("Claude API: кілт жоқ немесе қате (ANTHROPIC_API_KEY)",
+                                                              "Claude API: missing or invalid key (ANTHROPIC_API_KEY)"),
+    "Claude API не настроен: {0}": ("Claude API бапталмаған: {0}", "Claude API isn't configured: {0}"),
+    # чеки
+    "По QR-коду не удалось получить состав чека — пришлите фото чека": (
+        "QR-код бойынша чек құрамын алу мүмкін болмады — чектің фотосын жіберіңіз",
+        "Couldn't get the receipt contents from the QR code — send a photo of the receipt"),
+    "QR-код не распознан как фискальный — пришлите фото чека": (
+        "QR-код фискалдық деп танылмады — чектің фотосын жіберіңіз",
+        "The QR code isn't a fiscal receipt code — send a photo of the receipt"),
+    "На фото не найден кассовый чек": ("Фотода кассалық чек табылмады", "No receipt found in the photo"),
+    "Не удалось прочитать позиции чека — сфотографируйте ровнее и при хорошем свете": (
+        "Чек позицияларын оқу мүмкін болмады — түзуірек және жақсы жарықта суретке түсіріңіз",
+        "Couldn't read the items — take the photo straighter and in good light"),
+    "Этот чек уже добавлен (№{0})": ("Бұл чек қосылған (№{0})", "This receipt has already been added (#{0})"),
+    "Внутренняя ошибка обработки чека": ("Чекті өңдеудегі ішкі қате", "Internal error while processing the receipt"),
+    "Не удалось определить категории — уточните вручную": ("Санаттарды анықтау мүмкін болмады — қолмен нақтылаңыз",
+                                                           "Couldn't detect categories — please set them manually"),
+    "Сумма позиций {0} не совпадает с итогом {1} — проверьте позиции": (
+        "Позициялар сомасы {0} қорытындымен {1} сәйкес емес — позицияларды тексеріңіз",
+        "Items add up to {0}, but the total is {1} — please check the items"),
+    # советы «чем заменить»
+    "Сладкие напитки легко заменить: вода с лимоном и мятой, айран, несладкий холодный чай или минералка. "
+    "Можно начать с половины привычного объёма.": (
+        "Тәтті сусындарды оңай ауыстыруға болады: лимон мен жалбызы бар су, айран, қантсыз салқын шай немесе "
+        "минералды су. Әдеттегі мөлшердің жартысынан бастауға болады.",
+        "Sugary drinks are easy to swap: water with lemon and mint, ayran, unsweetened iced tea or mineral water. "
+        "You can start with half your usual amount."),
+    "Если хочется сладкого — горсть орехов, курага, финики или яблоко с корицей дают ту же радость, "
+    "но с клетчаткой и без резкого скачка сахара.": (
+        "Тәтті жегіңіз келсе — бір уыс жаңғақ, өрік қақ, құрма немесе даршын қосылған алма дәл сондай қуаныш "
+        "береді, бірақ клетчаткамен және қанттың күрт көтерілуінсіз.",
+        "Craving something sweet? A handful of nuts, dried apricots, dates or an apple with cinnamon bring the same "
+        "joy — with fibre and without a sugar spike."),
+    "Вместо чипсов попробуйте попкорн без масла, хлебцы с сыром, запечённый нут или семечки — хрустит так же.": (
+        "Чипстің орнына майсыз попкорн, ірімшікті нан таяқшалары, пісірілген ноқат немесе дән көріңіз — "
+        "дәл солай қытырлайды.",
+        "Instead of chips try air-popped popcorn, crispbread with cheese, roasted chickpeas or seeds — just as crunchy."),
+    "Колбасу и сосиски иногда можно заменить запечённой курицей или индейкой — "
+    "получается сытнее и без лишней соли.": (
+        "Шұжық пен сосисканы кейде пісірілген тауық немесе күркетауық етімен ауыстыруға болады — "
+        "ұзақ тоқ ұстайды әрі артық тұзсыз.",
+        "Sausages can sometimes be swapped for baked chicken or turkey — more filling and without the extra salt."),
+    "Готовая еда выручает, но домашний вариант обычно дешевле и полезнее. "
+    "Загляните в «Рецепты» — там идеи из того, что уже куплено.": (
+        "Дайын тағам көмектеседі, бірақ үйде жасалғаны әдетте арзанырақ әрі пайдалырақ. "
+        "«Рецепттер» бөлімін қараңыз — онда сатып алынғаннан идеялар бар.",
+        "Ready meals are handy, but homemade is usually cheaper and healthier. "
+        "Check “Recipes” for ideas based on what you've already bought."),
+    "В покупке «{0}»": ("«{0}» сатып алуында", "In “{0}”"),
+    "~{0} ккал": ("~{0} ккал", "~{0} kcal"),
+    "~{0} г сахара": ("~{0} г қант", "~{0} g of sugar"),
+    " и ": (" және ", " and "),
+    "(Отключить советы: /tips off)": ("(Кеңестерді өшіру: /tips off)", "(Turn off tips: /tips off)"),
+    # недельный отчёт
+    "📅 Неделя {0}": ("📅 Апта: {0}", "📅 Week of {0}"),
+    " (≈ {0} в месяц)": (" (айына ≈ {0})", " (≈ {0} a month)"),
+    "Неделя: {0}": ("Апта: {0}", "Week: {0}"),
+    ", на {0}% больше прошлой недели": (", өткен аптадан {0}% көп", ", {0}% more than the week before"),
+    ", на {0}% меньше прошлой недели": (", өткен аптадан {0}% аз", ", {0}% less than the week before"),
+    "Выросли траты: {0}": ("Шығын өсті: {0}", "Spending up: {0}"),
+    "{0} против {1} неделей раньше.": ("Бір апта бұрынғы {1} орнына {0}.", "{0} vs {1} the week before."),
+    "Спонтанные покупки": ("Ойланбай алынғандар", "Impulse purchases"),
+    "{0} ушло на сладкое, снеки, напитки и подобное. Попробуйте правило «сначала список, потом магазин».": (
+        "{0} тәттіге, снектерге, сусындарға және т.б. кетті. «Алдымен тізім, сосын дүкен» ережесін көріңіз.",
+        "{0} went on sweets, snacks, drinks and the like. Try the “list first, then the store” rule."),
+    "Можно дешевле": ("Арзанырақ болады", "Could be cheaper"),
+    "«{0}» в {1} на {2}% дешевле, чем вы обычно платите.": (
+        "«{0}» {1} дүкенінде сіз әдетте төлейтіннен {2}% арзан.",
+        "“{0}” at {1} is {2}% cheaper than you usually pay."),
+    "Отличное решение 💪": ("Керемет шешім 💪", "Great decision 💪"),
+    "Отказались от покупок на {0}.": ("{0} сомасына сатып алудан бас тарттыңыз.", "You skipped {0} worth of purchases."),
+    "Чеков: {0}. Больше всего потратили на «{1}».": ("Чек: {0}. Ең көп шығын — «{1}».",
+                                                     "Receipts: {0}. Most spent on “{1}”."),
+    "Чеков: {0}.": ("Чек: {0}.", "Receipts: {0}."),
+    "Сканируйте все чеки семьи — чем полнее данные, тем точнее советы.": (
+        "Отбасының барлық чегін сканерлеңіз — дерек толық болған сайын кеңес дәлірек.",
+        "Scan all your family's receipts — the fuller the data, the better the tips."),
+    "На прошлой неделе чеков не было": ("Өткен аптада чек болмады", "No receipts last week"),
+    "Сканируйте чеки — и в понедельник придёт разбор трат с советами.": (
+        "Чектерді сканерлеңіз — дүйсенбіде кеңестері бар шығын талдауы келеді.",
+        "Scan your receipts and you'll get a spending review with tips on Monday."),
+    "Чек можно сфотографировать или отсканировать его QR-код прямо в приложении или в боте.": (
+        "Чекті суретке түсіруге немесе оның QR-кодын қосымшада не ботта сканерлеуге болады.",
+        "You can photograph a receipt or scan its QR code right in the app or the bot."),
+}
+
+for _ru, (_kk, _en) in SERVER.items():
+    KK.setdefault(_ru, _kk)
+    EN.setdefault(_ru, _en)
+
+
+def _template(key: str) -> re.Pattern:
+    parts = re.split(r"(\{\d+\})", key)
+    return re.compile("".join(f"(?P<a{p[1:-1]}>.+?)" if re.fullmatch(r"\{\d+\}", p) else re.escape(p)
+                              for p in parts) + r"\Z", re.S)
+
+
+_TEMPLATES = [(k, _template(k)) for k in SERVER if re.search(r"\{\d+\}", k)]
+
+
+def localize_text(lang: str | None, text: str | None) -> str | None:
+    """Перевод уже собранного русского текста: целиком, по шаблону с подстановками или построчно.
+
+    Подстановки тоже переводятся (например, ошибка Claude внутри «Не удалось оценить: …»).
+    Незнакомый текст возвращается как есть.
+    """
+    if text is None or norm_lang(lang) == "ru":
+        return text
+    table = _DICTS[norm_lang(lang)]
+    if text in table:
+        return table[text]
+    for key, pattern in _TEMPLATES:
+        if m := pattern.match(text):
+            args = [localize_text(lang, m.group(f"a{i}")) for i in range(len(m.groupdict()))]
+            return t(lang, key, *args)
+    if "\n" in text:
+        return "\n".join(localize_text(lang, line) or "" for line in text.split("\n"))
+    return text
+
+
+def lang_from_header(value: str | None) -> str | None:
+    """Первый поддерживаемый язык из Accept-Language (`kk-KZ,ru;q=0.8` → kk)."""
+    for part in (value or "").split(","):
+        code = part.split(";")[0].strip().lower()[:2]
+        if code in LANGS:
+            return code
+    return None
+
+
+MONTHS_GEN = {
+    "ru": ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября",
+           "ноября", "декабря"],
+    "kk": ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан",
+           "қараша", "желтоқсан"],
+    "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+}
+
+# Для Claude: на каком языке писать ответ.
+AI_LANGUAGE = {
+    "ru": "Пиши все текстовые поля на русском языке.",
+    "kk": "Барлық мәтіндік өрістерді қазақ тілінде жаз (Write every text field in Kazakh). "
+          "Санат пен өнім атауларын да қазақшаға аудар.",
+    "en": "Write every text field in English. Translate category and product names into English too.",
+}

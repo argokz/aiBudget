@@ -13,7 +13,7 @@ void main() {
 
   test('холодный старт: сначала сохранённое, потом свежее; дальше — только сеть', () async {
     final cache = await ResponseCache.open();
-    cache.write('/households/1/receipts', [1, 2]);
+    cache.write(ApiClient.cacheKey('/households/1/receipts', null), [1, 2]);
 
     // «новая сессия»: те же данные на диске, но в памяти их ещё нет
     final session = await ResponseCache.open();
@@ -24,7 +24,7 @@ void main() {
       [1, 2, 3],
     ]);
 
-    session.write('/households/1/receipts', [1, 2, 3]); // так делает перехватчик Dio при ответе сервера
+    session.write(ApiClient.cacheKey('/households/1/receipts', null), [1, 2, 3]); // так делает перехватчик Dio при ответе сервера
     final again = await api.swr<List<int>>('/households/1/receipts', () async => [4], (j) => List<int>.from(j as List)).toList();
     expect(again, [
       [4],
@@ -33,7 +33,7 @@ void main() {
 
   test('нет сети: показываем сохранённое вместо ошибки; ошибка сервера — пробрасываем', () async {
     final cache = await ResponseCache.open();
-    cache.write('/goals', ['old']);
+    cache.write(ApiClient.cacheKey('/goals', null), ['old']);
     final api = ApiClient('http://fake', cache: cache);
 
     final offline = await api

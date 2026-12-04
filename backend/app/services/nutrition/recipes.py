@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.i18n import AI_LANGUAGE, norm_lang
 from app.models import Household, Report
 from app.services.ai import client as ai
 from app.services.nutrition.diary import pantry
@@ -35,7 +36,7 @@ class RecipesResult(BaseModel):
 
 
 SYSTEM = """Ты — домашний повар-нутрициолог в приложении семейного бюджета (Казахстан и Центральная Азия).
-По списку недавно купленных продуктов предложи 3 разных блюда на каждый день.
+По списку недавно купленных продуктов предложи 3 разных блюда на каждый день на языке, указанном в запросе.
 
 Правила:
 - Максимально используй то, что уже куплено, — так семья экономит и не выбрасывает еду.
@@ -47,16 +48,24 @@ SYSTEM = """Ты — домашний повар-нутрициолог в пр�
 - КБЖУ — реалистичная оценка на порцию."""
 
 
+def recipes_for(report: Report, lang: str | None) -> list[dict] | None:
+    """Рецепты на языке lang, если уже составлены; старые записи (до локализации) — русские."""
+    versions = report.data.get("langs") or {"ru": report.data.get("recipes")}
+    return versions.get(norm_lang(lang))
+
+
 async def build_recipes(
-    session: AsyncSession, household: Household, force: bool = False, now: datetime | None = None
+    session: AsyncSession, household: Household, force: bool = False, now: datetime | None = None,
+    lang: str | None = "ru",
 ) -> Report | None:
-    """Рецепты на сегодня (кэш на день). None — если еды за последние 2 недели не покупали."""
+    """Рецепты на сегодня (кэш на день, отдельно на каждый язык). None — если еды за 2 недели не покупали."""
+    lang = norm_lang(lang)
     tz = country_tz(household.country)
     today = (now or datetime.now(UTC)).astimezone(tz).date()
     existing = await session.scalar(
         select(Report).where(Report.household_id == household.id, Report.kind == "recipes", Report.period_start == today)
     )
-    if existing and not force:
+    if existing and not force and recipes_for(existing, lang) is not None:
         return existing
 
     items = [p for p in await pantry(session, household.id, days=14) if (p.health_score or 3) >= 2]
@@ -69,11 +78,13 @@ async def build_recipes(
     ]
     result = await ai.parse(
         RecipesResult,
-        "Недавно куплено (JSON):\n" + json.dumps(products, ensure_ascii=False),
+        AI_LANGUAGE[lang] + "\n\nНедавно куплено (JSON):\n" + json.dumps(products, ensure_ascii=False),
         system=SYSTEM,
         effort="medium",
     )
-    data = {"recipes": [r.model_dump() for r in result.recipes[:3]], "pantry": [p["name"] for p in products]}
+    recipes = [r.model_dump() for r in result.recipes[:3]]
+    versions = {} if force or existing is None else (existing.data.get("langs") or {"ru": existing.data["recipes"]})
+    data = {"langs": {**versions, lang: recipes}, "pantry": [p["name"] for p in products]}
     if existing:
         existing.data = data
         report = existing

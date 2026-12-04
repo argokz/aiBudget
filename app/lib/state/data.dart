@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/api_client.dart';
 import '../models/models.dart';
 import 'auth.dart';
+import 'lang.dart';
 import '../l10n/l10n.dart';
 
 /// Поток «сохранённое → свежее» (см. ApiClient.swr). path/query совпадают с запросом метода fetch.
@@ -64,6 +65,7 @@ final receiptsProvider = StreamProvider<List<Receipt>>((ref) async* {
 });
 
 final receiptProvider = StreamProvider.autoDispose.family<Receipt, int>((ref, id) async* {
+  ref.watch(langProvider); // тексты (советы, отчёт, рецепты) — на языке интерфейса
   final h = await ref.watch(currentHouseholdProvider.future);
   yield* _swr(
     ref,
@@ -206,6 +208,7 @@ final leftoverProvider = StreamProvider<Leftover>((ref) async* {
 });
 
 final reportsProvider = StreamProvider<List<WeeklyReport>>((ref) async* {
+  ref.watch(langProvider); // тексты (советы, отчёт, рецепты) — на языке интерфейса
   final h = await ref.watch(currentHouseholdProvider.future);
   yield* _swr(
     ref,
@@ -255,6 +258,7 @@ final pantryProvider = FutureProvider<List<PantryItem>>((ref) async {
 });
 
 final recipesProvider = FutureProvider<Recipes>((ref) async {
+  ref.watch(langProvider); // тексты (советы, отчёт, рецепты) — на языке интерфейса
   final household = await ref.watch(currentHouseholdProvider.future);
   return ref.read(apiProvider).recipes(household.id);
 });

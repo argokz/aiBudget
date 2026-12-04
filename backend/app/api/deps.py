@@ -1,10 +1,11 @@
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Path, status
+from fastapi import Depends, HTTPException, Path, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
+from app.i18n import lang_from_header
 from app.models import HouseholdMember, Role, User
 from app.security import decode_access_token
 from app.services.accounts import get_membership, role_at_least
@@ -24,6 +25,14 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_lang(request: Request) -> str:
+    """Язык ответа: Accept-Language от приложения (ru / kk / en), иначе русский."""
+    return lang_from_header(request.headers.get("accept-language")) or "ru"
+
+
+Lang = Annotated[str, Depends(get_lang)]
 
 
 def require_member(min_role: Role = Role.child):

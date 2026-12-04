@@ -48,7 +48,7 @@ class AuthNotifier extends AsyncNotifier<User?> {
         return null;
       }
       // Нет сети: открываем приложение с сохранённым профилем и сохранёнными данными.
-      final cached = e.statusCode == null ? ref.read(cacheProvider)?.read('/auth/me') : null;
+      final cached = e.statusCode == null ? ref.read(cacheProvider)?.read(ApiClient.cacheKey('/auth/me', null)) : null;
       if (cached is Map<String, dynamic>) return User.fromJson(cached);
       rethrow; // сохранённого профиля нет — покажем ошибку с кнопкой «Повторить»
     }

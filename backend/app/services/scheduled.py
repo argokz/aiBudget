@@ -14,7 +14,7 @@ from app.models import Household, HouseholdMember, Receipt, Role, SavingsGoal, U
 from app.services.budgets import Month, month_leftover
 from app.services.notify import send_telegram
 from app.services.receipts.summary import money
-from app.services.reports import build_weekly_report, report_text
+from app.services.reports import build_weekly_report, ensure_language, report_text
 from app.services.tz import country_tz
 
 log = logging.getLogger(__name__)
@@ -47,11 +47,15 @@ async def run_weekly_reports(now: datetime | None = None) -> int:
         ).all()
         for household in active:
             try:
-                report = await build_weekly_report(session, household, now)
+                recipients = await _recipients(session, household.id)
+                langs = list(dict.fromkeys(u.language for u in recipients)) or ["ru"]
+                report = await build_weekly_report(session, household, now, lang=langs[0])
                 if report.sent_at:
                     continue
-                text = report_text(report, household.currency)
-                for user in await _recipients(session, household.id):
+                for lang in langs[1:]:  # каждый язык семьи — один раз
+                    await ensure_language(session, report, lang)
+                for user in recipients:
+                    text = report_text(report, household.currency, user.language)
                     sent += await send_telegram(user.tg_id, f"«{household.name}»\n{text}")
                 report.sent_at = datetime.now(UTC)
                 await session.commit()
