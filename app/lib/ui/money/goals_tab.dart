@@ -8,15 +8,9 @@ import '../../state/data.dart';
 import '../widgets.dart';
 import 'dialogs.dart';
 import '../design/components.dart';
+import '../../l10n/l10n.dart';
 
 const goalEmojis = ['🎯', '🏖', '🚗', '🏠', '🎓', '💻', '📱', '🛡', '🎁', '💍', '🧸', '✈️'];
-
-/// «в марте 2027» — предложный падеж месяца.
-String inMonth(DateTime d) {
-  const months = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре',
-    'ноябре', 'декабре'];
-  return 'в ${months[d.month - 1]} ${d.year}';
-}
 
 class GoalsTab extends ConsumerWidget {
   const GoalsTab({super.key});
@@ -34,7 +28,7 @@ class GoalsTab extends ConsumerWidget {
               heroTag: 'goal',
               onPressed: () => _create(context, ref),
               icon: const Icon(Icons.add),
-              label: const Text('Копилка'),
+              label: Text(tr('Копилка')),
             )
           : null,
       body: goals.when(
@@ -44,21 +38,27 @@ class GoalsTab extends ConsumerWidget {
         data: (list) => RefreshIndicator(
           onRefresh: () => ref.refresh(goalsProvider.future),
           child: list.isEmpty
-              ? ListView(children: const [
-                  SizedBox(height: 60),
-                  EmptyView(
-                    icon: Icons.savings,
-                    title: 'Копилок пока нет',
-                    subtitle: 'Поставьте цель — отпуск, подушка безопасности, новый телефон — '
-                        'и мы подскажем, сколько откладывать в месяц, чтобы успеть.',
-                  ),
-                ])
-              : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
-                  for (final g in list) ...[
-                    GoalCard(goal: g, currency: currency, canEdit: canEdit),
-                    const SizedBox(height: 12),
+              ? ListView(
+                  children: [
+                    SizedBox(height: 60),
+                    EmptyView(
+                      icon: Icons.savings,
+                      title: tr('Копилок пока нет'),
+                      subtitle: tr(
+                        'Поставьте цель — отпуск, подушка безопасности, новый телефон — и мы подскажем, сколько откладывать в месяц, чтобы успеть.',
+                      ),
+                    ),
                   ],
-                ]),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                  children: [
+                    for (final g in list) ...[
+                      GoalCard(goal: g, currency: currency, canEdit: canEdit),
+                      const SizedBox(height: 12),
+                    ],
+                  ],
+                ),
         ),
       ),
     );
@@ -67,7 +67,10 @@ class GoalsTab extends ConsumerWidget {
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final household = await ref.read(currentHouseholdProvider.future);
     if (!context.mounted) return;
-    final created = await showDialog<bool>(context: context, builder: (_) => _GoalDialog(householdId: household.id));
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => _GoalDialog(householdId: household.id),
+    );
     if (created == true) ref.invalidate(goalsProvider);
   }
 }
@@ -86,56 +89,70 @@ class GoalCard extends ConsumerWidget {
 
     String plan;
     if (g.achieved) {
-      plan = 'Цель достигнута!';
+      plan = tr('Цель достигнута!');
     } else if (g.monthlyNeeded != null && g.deadline != null) {
-      plan = 'Откладывайте ${money(g.monthlyNeeded, currency)} в месяц, чтобы успеть к ${dayTitle(g.deadline!)}';
+      plan = tr('Откладывайте {0} в месяц, чтобы успеть к {1}', [
+        money(g.monthlyNeeded, currency),
+        dayTitle(g.deadline!),
+      ]);
     } else if (g.eta != null) {
-      plan = 'При текущем темпе накопится примерно ${inMonth(g.eta!)}';
+      plan = tr('При текущем темпе накопится примерно {0}', [monthYearIn(g.eta!)]);
     } else {
-      plan = 'Пополните копилку — и мы посчитаем, когда цель будет достигнута';
+      plan = tr('Пополните копилку — и мы посчитаем, когда цель будет достигнута');
     }
 
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Text(g.emoji, style: const TextStyle(fontSize: 28)),
-            const SizedBox(width: 12),
-            Expanded(child: Text(g.name, style: text.titleMedium)),
-            if (g.onTrack == false && !g.achieved)
-              Chip(
-                label: const Text('Не успеваем'),
-                visualDensity: VisualDensity.compact,
-                backgroundColor: scheme.errorContainer,
-              ),
-            if (canEdit)
-              PopupMenuButton<String>(
-                onSelected: (a) => _action(context, ref, a),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'withdraw', child: Text('Снять из копилки')),
-                  PopupMenuItem(value: 'archive', child: Text('В архив')),
-                ],
-              ),
-          ]),
-          const SizedBox(height: 12),
-          AnimatedBar(value: g.percent / 100, height: 12),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(child: Text('${money(g.saved, currency, round: true)} из ${money(g.target, currency, round: true)}')),
-            Text('${g.percent.round()}%', style: text.titleSmall),
-          ]),
-          const SizedBox(height: 4),
-          Text(plan, style: text.bodySmall),
-          if (canEdit && !g.achieved) ...[
-            const SizedBox(height: 12),
-            FilledButton.tonalIcon(
-              onPressed: () => _action(context, ref, 'add'),
-              icon: const Icon(Icons.add),
-              label: const Text('Пополнить'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(g.emoji, style: const TextStyle(fontSize: 28)),
+                const SizedBox(width: 12),
+                Expanded(child: Text(g.name, style: text.titleMedium)),
+                if (g.onTrack == false && !g.achieved)
+                  Chip(
+                    label: Text(tr('Не успеваем')),
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: scheme.errorContainer,
+                  ),
+                if (canEdit)
+                  PopupMenuButton<String>(
+                    onSelected: (a) => _action(context, ref, a),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(value: 'withdraw', child: Text(tr('Снять из копилки'))),
+                      PopupMenuItem(value: 'archive', child: Text(tr('В архив'))),
+                    ],
+                  ),
+              ],
             ),
+            const SizedBox(height: 12),
+            AnimatedBar(value: g.percent / 100, height: 12),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('{0} из {1}', [money(g.saved, currency, round: true), money(g.target, currency, round: true)]),
+                  ),
+                ),
+                Text('${g.percent.round()}%', style: text.titleSmall),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(plan, style: text.bodySmall),
+            if (canEdit && !g.achieved) ...[
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: () => _action(context, ref, 'add'),
+                icon: const Icon(Icons.add),
+                label: Text(tr('Пополнить')),
+              ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -147,16 +164,27 @@ class GoalCard extends ConsumerWidget {
       if (!context.mounted) return;
       switch (action) {
         case 'add':
-          final amount = await askAmount(context, title: '${goal.emoji} ${goal.name}', hint: 'Сколько отложить', action: 'Отложить');
+          final amount = await askAmount(
+            context,
+            title: '${goal.emoji} ${goal.name}',
+            hint: tr('Сколько отложить'),
+            action: tr('Отложить'),
+          );
           if (amount == null) return;
           await api.contribute(household.id, goal.id, amount);
         case 'withdraw':
-          final amount = await askAmount(context,
-              title: 'Снять из копилки', hint: 'В копилке ${money(goal.saved, currency)}', action: 'Снять');
+          final amount = await askAmount(
+            context,
+            title: tr('Снять из копилки'),
+            hint: tr('В копилке {0}', [money(goal.saved, currency)]),
+            action: tr('Снять'),
+          );
           if (amount == null) return;
-          await api.contribute(household.id, goal.id, -amount, note: 'Снятие');
+          await api.contribute(household.id, goal.id, -amount, note: tr('Снятие'));
         case 'archive':
-          if (!await confirm(context, 'Убрать копилку в архив?', '«${goal.name}» исчезнет из списка.')) return;
+          if (!await confirm(context, tr('Убрать копилку в архив?'), tr('«{0}» исчезнет из списка.', [goal.name]))) {
+            return;
+          }
           await api.updateGoal(household.id, goal.id, {'archived': true});
       }
       ref.invalidate(goalsProvider);
@@ -196,7 +224,7 @@ class _GoalDialogState extends ConsumerState<_GoalDialog> {
       initialDate: _deadline ?? DateTime(now.year, now.month + 6, now.day),
       firstDate: now.add(const Duration(days: 1)),
       lastDate: DateTime(now.year + 30),
-      helpText: 'К какой дате накопить',
+      helpText: tr('К какой дате накопить'),
     );
     if (picked != null) setState(() => _deadline = picked);
   }
@@ -205,8 +233,15 @@ class _GoalDialogState extends ConsumerState<_GoalDialog> {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
-      await ref.read(apiProvider).createGoal(widget.householdId,
-          name: _name.text.trim(), emoji: _emoji, target: parseAmount(_target.text)!, deadline: _deadline);
+      await ref
+          .read(apiProvider)
+          .createGoal(
+            widget.householdId,
+            name: _name.text.trim(),
+            emoji: _emoji,
+            target: parseAmount(_target.text)!,
+            deadline: _deadline,
+          );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -219,44 +254,51 @@ class _GoalDialogState extends ConsumerState<_GoalDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Новая копилка'),
+      title: Text(tr('Новая копилка')),
       content: Form(
         key: _form,
         child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Wrap(spacing: 4, children: [
-              for (final e in goalEmojis)
-                ChoiceChip(
-                  label: Text(e, style: const TextStyle(fontSize: 18)),
-                  selected: e == _emoji,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _emoji = e),
-                ),
-            ]),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'На что копим'),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Введите название' : null,
-            ),
-            const SizedBox(height: 12),
-            AmountField(controller: _target, label: 'Сколько нужно'),
-            const SizedBox(height: 8),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.event),
-              title: Text(_deadline == null ? 'Без срока' : 'До ${dayTitle(_deadline!)}'),
-              trailing: _deadline == null
-                  ? null
-                  : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _deadline = null)),
-              onTap: _pickDate,
-            ),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 4,
+                children: [
+                  for (final e in goalEmojis)
+                    ChoiceChip(
+                      label: Text(e, style: const TextStyle(fontSize: 18)),
+                      selected: e == _emoji,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _emoji = e),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _name,
+                decoration: InputDecoration(labelText: tr('На что копим')),
+                validator: (v) => (v ?? '').trim().isEmpty ? tr('Введите название') : null,
+              ),
+              const SizedBox(height: 12),
+              AmountField(controller: _target, label: tr('Сколько нужно')),
+              const SizedBox(height: 8),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.event),
+                title: Text(_deadline == null ? tr('Без срока') : tr('До {0}', [dayTitle(_deadline!)])),
+                trailing: _deadline == null
+                    ? null
+                    : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _deadline = null)),
+                onTap: _pickDate,
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Отмена')),
-        FilledButton(onPressed: _busy ? null : _save, child: const Text('Создать')),
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(tr('Отмена'))),
+        FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Создать'))),
       ],
     );
   }

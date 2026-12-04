@@ -4,7 +4,7 @@ from sqlalchemy import select
 from app.api.deps import CurrentUser, SessionDep
 from app.config import get_settings
 from app.models import User
-from app.schemas.auth import LoginIn, RegisterIn, TelegramLoginIn, TelegramWebAppIn, TokenOut, UserOut
+from app.schemas.auth import LoginIn, RegisterIn, TelegramLoginIn, TelegramWebAppIn, TokenOut, UserOut, UserUpdate
 from app.security import (
     create_access_token,
     hash_password,
@@ -76,4 +76,15 @@ async def telegram_webapp_login(body: TelegramWebAppIn, session: SessionDep):
 
 @router.get("/me", response_model=UserOut)
 async def me(user: CurrentUser):
+    return user
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_me(body: UserUpdate, user: CurrentUser, session: SessionDep):
+    """Имя и язык интерфейса (ru / kk / en / uz) — язык нужен и боту, и отчётам."""
+    if body.name is not None:
+        user.name = body.name.strip()
+    if body.language is not None:
+        user.language = body.language
+    await session.commit()
     return user

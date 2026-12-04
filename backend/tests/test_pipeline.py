@@ -50,6 +50,10 @@ async def test_photo_receipt_end_to_end(session, fake_ai):
     text = receipt_summary(r)
     assert "4 370 ₸" in text and "Magnum" in text and "ккал" in text and "Спонтанные" not in text
     assert "спонтанные покупки: 1 000 ₸" in text
+    en = receipt_summary(r, "en")
+    assert en.startswith(f"🧾 Receipt #{r.id}: 4 370 ₸ — ") and "• Meat & poultry: 1 800 ₸" in en and "kcal" in en
+    assert "Possible impulse purchases: 1 000 ₸" in en
+    assert "Позиция: 4" in receipt_summary(r, "kk")
 
     s = await analytics.summary(session, household.id, datetime(2026, 11, 1, tzinfo=UTC), datetime(2026, 12, 1, tzinfo=UTC))
     assert s.total == Decimal("4370") and s.receipts == 1

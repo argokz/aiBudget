@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.i18n import category_name, t
 from app.models import (
     Budget,
     BudgetAlert,
@@ -164,7 +165,28 @@ async def budget_statuses(
     return result
 
 
-async def check_budget_alerts(session: AsyncSession, household: Household, at: datetime | None) -> list[str]:
+@dataclass
+class BudgetAlertNote:
+    """Новое предупреждение о лимите; текст — на языке получателя."""
+
+    status: BudgetStatus
+    exhausted: bool
+    currency: str
+
+    def text(self, lang: str | None = "ru") -> str:
+        st, cur = self.status, self.currency
+        name = category_name(st.category_slug, lang, "Все расходы")
+        if self.exhausted:
+            return t(lang, "🔴 Лимит «{0}» исчерпан: {1} из {2} ({3}%).", name, money(st.spent, cur),
+                     money(st.limit, cur), f"{st.percent:.0f}")
+        tail = t(lang, " Осталось ~{0} в день.", money(st.daily_allowance, cur)) if st.daily_allowance is not None else ""
+        return t(lang, "🟡 «{0}»: потрачено {1}% лимита ({2} из {3}).", name, f"{st.percent:.0f}",
+                 money(st.spent, cur), money(st.limit, cur)) + tail
+
+
+async def check_budget_alerts(
+    session: AsyncSession, household: Household, at: datetime | None
+) -> list[BudgetAlertNote]:
     """Новые предупреждения о лимитах за месяц покупки. Каждый порог — один раз за месяц."""
     if at is None:
         return []
@@ -189,18 +211,7 @@ async def check_budget_alerts(session: AsyncSession, household: Household, at: d
             continue
         for t in new:
             session.add(BudgetAlert(budget_id=st.id, period=month.key, threshold=t))
-        cur = household.currency
-        if max(new) >= 100:
-            messages.append(
-                f"🔴 Лимит «{st.category_name}» исчерпан: {money(st.spent, cur)} из {money(st.limit, cur)} "
-                f"({st.percent:.0f}%)."
-            )
-        else:
-            tail = f" Осталось ~{money(st.daily_allowance, cur)} в день." if st.daily_allowance is not None else ""
-            messages.append(
-                f"🟡 «{st.category_name}»: потрачено {st.percent:.0f}% лимита "
-                f"({money(st.spent, cur)} из {money(st.limit, cur)}).{tail}"
-            )
+        messages.append(BudgetAlertNote(st, max(new) >= 100, household.currency))
     try:
         await session.commit()
     except IntegrityError:  # параллельная обработка уже записала это предупреждение

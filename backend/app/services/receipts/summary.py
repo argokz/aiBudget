@@ -3,6 +3,7 @@
 from collections import defaultdict
 from decimal import Decimal
 
+from app.i18n import category_name, t
 from app.models import Receipt, ReceiptStatus
 from app.services.tz import as_utc, country_tz
 
@@ -19,13 +20,13 @@ def money(amount: Decimal | float | None, currency: str) -> str:
 
 def receipt_summary(r: Receipt, lang: str = "ru") -> str:
     if r.status == ReceiptStatus.failed:
-        return f"❌ Чек №{r.id} не обработан: {r.error}"
+        return t(lang, "❌ Чек №{0} не обработан: {1}", r.id, r.error)
     if r.status == ReceiptStatus.processing:
-        return f"⏳ Чек №{r.id} обрабатывается…"
+        return t(lang, "⏳ Чек №{0} обрабатывается…", r.id)
 
-    store = r.store.name if r.store else "магазин не определён"
+    store = r.store.name if r.store else t(lang, "магазин не определён")
     when = as_utc(r.purchased_at).astimezone(country_tz(r.country)).strftime("%d.%m.%Y %H:%M") if r.purchased_at else ""
-    lines = [f"🧾 Чек №{r.id}: {money(r.total, r.currency)} — {store} {when}".rstrip()]
+    lines = [t(lang, "🧾 Чек №{0}: {1} — {2} {3}", r.id, money(r.total, r.currency), store, when).rstrip()]
 
     by_cat: dict[str, Decimal] = defaultdict(Decimal)
     kcal = protein = fat = carbs = 0.0
@@ -34,7 +35,7 @@ def receipt_summary(r: Receipt, lang: str = "ru") -> str:
     for item in r.items:
         if item.planned is False:
             unplanned += item.total
-        name = item.category.name_ru if item.category else "Прочее"
+        name = category_name(item.category.slug, lang) if item.category else t(lang, "Прочее")
         by_cat[name] += item.total
         if item.is_impulse:
             impulse += item.total
@@ -46,15 +47,16 @@ def receipt_summary(r: Receipt, lang: str = "ru") -> str:
             fat += grams * (p.fat_100g or 0) / 100
             carbs += grams * (p.carbs_100g or 0) / 100
 
-    lines.append(f"Позиций: {len(r.items)}")
+    lines.append(t(lang, "Позиций: {0}", len(r.items)))
     for name, amount in sorted(by_cat.items(), key=lambda x: -x[1])[:6]:
         lines.append(f"• {name}: {money(amount, r.currency)}")
     if kcal:
-        lines.append(f"🍽 ~{kcal:,.0f} ккал · Б {protein:.0f} г · Ж {fat:.0f} г · У {carbs:.0f} г".replace(",", " "))
+        lines.append(t(lang, "🍽 ~{0} ккал · Б {1} г · Ж {2} г · У {3} г", f"{kcal:,.0f}".replace(",", " "),
+                       f"{protein:.0f}", f"{fat:.0f}", f"{carbs:.0f}"))
     if impulse:
-        lines.append(f"⚡ Возможно спонтанные покупки: {money(impulse, r.currency)}")
+        lines.append(t(lang, "⚡ Возможно спонтанные покупки: {0}", money(impulse, r.currency)))
     if unplanned:
-        lines.append(f"🛒 Не из списка покупок: {money(unplanned, r.currency)}")
+        lines.append(t(lang, "🛒 Не из списка покупок: {0}", money(unplanned, r.currency)))
     if r.status == ReceiptStatus.needs_review and r.review_note:
         lines.append(f"⚠️ {r.review_note}")
     return "\n".join(lines)

@@ -7,6 +7,7 @@ import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
 import '../design/components.dart';
+import '../../l10n/l10n.dart';
 
 /// Общий список покупок семьи. Чек сам вычёркивает купленное,
 /// а всё, чего в списке не было, попадает в «незапланированное».
@@ -58,65 +59,75 @@ class _ShoppingTabState extends ConsumerState<ShoppingTab> {
   Widget build(BuildContext context) {
     final list = ref.watch(shoppingListProvider);
     final text = Theme.of(context).textTheme;
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-        child: Row(children: [
-          Expanded(
-            child: TextField(
-              controller: _input,
-              focusNode: _focus,
-              decoration: const InputDecoration(
-                hintText: 'Что купить? Можно через запятую',
-                prefixIcon: Icon(Icons.add_shopping_cart),
-                isDense: true,
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _input,
+                  focusNode: _focus,
+                  decoration: InputDecoration(
+                    hintText: tr('Что купить? Можно через запятую'),
+                    prefixIcon: Icon(Icons.add_shopping_cart),
+                    isDense: true,
+                  ),
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _add(),
+                ),
               ),
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _add(),
-            ),
+              const SizedBox(width: 8),
+              IconButton.filled(onPressed: _busy ? null : _add, icon: const Icon(Icons.add), tooltip: tr('Добавить')),
+            ],
           ),
-          const SizedBox(width: 8),
-          IconButton.filled(onPressed: _busy ? null : _add, icon: const Icon(Icons.add), tooltip: 'Добавить'),
-        ]),
-      ),
-      Expanded(
-        child: list.when(
-          skipLoadingOnRefresh: true,
-          loading: () => const ListSkeleton(header: false),
-          error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(shoppingListProvider)),
-          data: (items) {
-            final open = items.where((i) => !i.checked).toList();
-            final done = items.where((i) => i.checked).toList();
-            return RefreshIndicator(
-              onRefresh: () => ref.refresh(shoppingListProvider.future),
-              child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-                if (items.isEmpty)
-                  const EmptyView(
-                    icon: Icons.checklist,
-                    title: 'Список покупок пуст',
-                    subtitle: 'Запишите, что нужно купить, — и вся семья увидит список. '
-                        'Пришлёте чек — купленное вычеркнется само, а остальное попадёт в «незапланированное».',
-                  ),
-                for (final item in open) _tile(item),
-                if (done.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
-                    child: Row(children: [
-                      Expanded(child: Text('Куплено', style: text.titleSmall)),
-                      TextButton(
-                        onPressed: () => _run((hid) => ref.read(apiProvider).clearCheckedShopping(hid)),
-                        child: const Text('Убрать'),
-                      ),
-                    ]),
-                  ),
-                  for (final item in done) _tile(item),
-                ],
-              ]),
-            );
-          },
         ),
-      ),
-    ]);
+        Expanded(
+          child: list.when(
+            skipLoadingOnRefresh: true,
+            loading: () => const ListSkeleton(header: false),
+            error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(shoppingListProvider)),
+            data: (items) {
+              final open = items.where((i) => !i.checked).toList();
+              final done = items.where((i) => i.checked).toList();
+              return RefreshIndicator(
+                onRefresh: () => ref.refresh(shoppingListProvider.future),
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  children: [
+                    if (items.isEmpty)
+                      EmptyView(
+                        icon: Icons.checklist,
+                        title: tr('Список покупок пуст'),
+                        subtitle: tr(
+                          'Запишите, что нужно купить, — и вся семья увидит список. Пришлёте чек — купленное вычеркнется само, а остальное попадёт в «незапланированное».',
+                        ),
+                      ),
+                    for (final item in open) _tile(item),
+                    if (done.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
+                        child: Row(
+                          children: [
+                            Expanded(child: Text(tr('Куплено'), style: text.titleSmall)),
+                            TextButton(
+                              onPressed: () => _run((hid) => ref.read(apiProvider).clearCheckedShopping(hid)),
+                              child: Text(tr('Убрать')),
+                            ),
+                          ],
+                        ),
+                      ),
+                      for (final item in done) _tile(item),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _tile(ShoppingItem item) {
@@ -143,11 +154,14 @@ class _ShoppingTabState extends ConsumerState<ShoppingTab> {
         subtitle: item.boughtInReceipt != null
             ? InkWell(
                 onTap: () => context.go('/receipts/${item.boughtInReceipt}'),
-                child: Text('найдено в чеке №${item.boughtInReceipt}'),
+                child: Text(tr('найдено в чеке №{0}', [item.boughtInReceipt])),
               )
             : item.priceHint != null && !item.checked
-                ? Text('Дешевле: ${item.priceHint!.replaceFirst('дешевле ', '')}', style: TextStyle(color: scheme.primary))
-                : null,
+            ? Text(
+                tr('Дешевле: {0}', [item.priceHint!.replaceFirst('дешевле ', '')]),
+                style: TextStyle(color: scheme.primary),
+              )
+            : null,
         onChanged: (v) => _run((hid) => ref.read(apiProvider).checkShopping(hid, item.id, v ?? false)),
       ),
     );

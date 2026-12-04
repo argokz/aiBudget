@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 
 from app.db import SessionLocal
+from app.i18n import t
 from app.models import Household, HouseholdMember, Receipt, Role, SavingsGoal, User
 from app.services.budgets import Month, month_leftover
 from app.services.notify import send_telegram
@@ -79,11 +80,13 @@ async def run_month_start_nudges(now: datetime | None = None) -> int:
             left = await month_leftover(session, household, prev)
             if left.amount <= 0 or left.transferred is not None:
                 continue
-            text = (
-                f"🎉 «{household.name}»: в прошлом месяце вы уложились в лимит — осталось "
-                f"{money(left.amount, household.currency)}.\n"
-                "Отправьте остаток в копилку: /leftover (или в приложении: «Деньги» → «Лимиты»)."
-            )
             for user in await _recipients(session, household.id, (Role.owner, Role.admin, Role.member)):
+                text = t(
+                    user.language,
+                    "🎉 «{0}»: в прошлом месяце вы уложились в лимит — осталось {1}.\n"
+                    "Отправьте остаток в копилку: /leftover (или в приложении: «Деньги» → «Лимиты»).",
+                    household.name,
+                    money(left.amount, household.currency),
+                )
                 sent += await send_telegram(user.tg_id, text)
     return sent

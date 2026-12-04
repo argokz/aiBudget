@@ -14,6 +14,7 @@ import 'receipts_screen.dart' show StoreAvatar;
 import '../design/tokens.dart';
 import '../design/categories.dart';
 import '../design/components.dart';
+import '../../l10n/l10n.dart';
 
 class ReceiptDetailScreen extends ConsumerStatefulWidget {
   const ReceiptDetailScreen({super.key, required this.receiptId});
@@ -46,11 +47,11 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Удалить чек?'),
-        content: const Text('Покупки из этого чека исчезнут из аналитики.'),
+        title: Text(tr('Удалить чек?')),
+        content: Text(tr('Покупки из этого чека исчезнут из аналитики.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Удалить')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Отмена'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Удалить'))),
         ],
       ),
     );
@@ -83,12 +84,20 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(r == null ? 'Чек' : 'Чек №${r.id}'),
+        title: Text(r == null ? tr('Чек') : tr('Чек №{0}', [r.id])),
         actions: [
           if (r != null && (r.status == ReceiptStatus.failed || r.status == ReceiptStatus.needsReview))
-            IconButton(tooltip: 'Распознать заново', icon: const Icon(Icons.refresh), onPressed: () => _reprocess(r)),
+            IconButton(
+              tooltip: tr('Распознать заново'),
+              icon: const Icon(Icons.refresh),
+              onPressed: () => _reprocess(r),
+            ),
           if (r != null)
-            IconButton(tooltip: 'Удалить', icon: const Icon(Icons.delete_outline), onPressed: () => _deleteReceipt(r)),
+            IconButton(
+              tooltip: tr('Удалить'),
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _deleteReceipt(r),
+            ),
         ],
       ),
       body: receipt.when(
@@ -96,10 +105,10 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
         loading: () => const ListSkeleton(header: false),
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(receiptProvider(widget.receiptId))),
         data: (r) => r.status == ReceiptStatus.processing
-            ? const EmptyView(
+            ? EmptyView(
                 icon: Icons.hourglass_top,
-                title: 'Распознаём чек…',
-                subtitle: 'Обычно это занимает 10–30 секунд. Можно закрыть экран — чек появится в ленте.',
+                title: tr('Распознаём чек…'),
+                subtitle: tr('Обычно это занимает 10–30 секунд. Можно закрыть экран — чек появится в ленте.'),
               )
             : _ReceiptBody(r),
       ),
@@ -122,30 +131,31 @@ class _ReceiptBody extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.xxl),
       children: [
         if (r.status == ReceiptStatus.failed)
-          _Banner(icon: Icons.error_outline, text: r.error ?? 'Не удалось распознать чек', error: true),
+          _Banner(icon: Icons.error_outline, text: r.error ?? tr('Не удалось распознать чек'), error: true),
         if (r.status == ReceiptStatus.needsReview && r.reviewNote != null)
           _Banner(icon: Icons.rule, text: r.reviewNote!),
         AppCard(
-          child: Column(children: [
-            StoreAvatar(r.store?.title, size: 56),
-            const SizedBox(height: Gap.m),
-            Text(r.store?.title ?? 'Магазин не определён', style: text.titleLarge, textAlign: TextAlign.center),
-            if (r.store?.address != null)
-              Text(r.store!.address!, style: muted, textAlign: TextAlign.center),
-            const SizedBox(height: Gap.m),
-            MoneyText(r.total, r.currency, style: text.headlineMedium, round: false),
-            Text(dateTime(r.date), style: muted),
-          ]),
+          child: Column(
+            children: [
+              StoreAvatar(r.store?.title, size: 56),
+              const SizedBox(height: Gap.m),
+              Text(r.store?.title ?? tr('Магазин не определён'), style: text.titleLarge, textAlign: TextAlign.center),
+              if (r.store?.address != null) Text(r.store!.address!, style: muted, textAlign: TextAlign.center),
+              const SizedBox(height: Gap.m),
+              MoneyText(r.total, r.currency, style: text.headlineMedium, round: false),
+              Text(dateTime(r.date), style: muted),
+            ],
+          ),
         ),
         if (n.kcal > 0) ...[
           const SizedBox(height: Gap.m),
           AppCard(
             child: Row(
               children: [
-                Expanded(child: _Macro('ккал', n.kcal)),
-                Expanded(child: _Macro('белки, г', n.protein)),
-                Expanded(child: _Macro('жиры, г', n.fat)),
-                Expanded(child: _Macro('углев., г', n.carbs)),
+                Expanded(child: _Macro(tr('ккал'), n.kcal)),
+                Expanded(child: _Macro(tr('белки, г'), n.protein)),
+                Expanded(child: _Macro(tr('жиры, г'), n.fat)),
+                Expanded(child: _Macro(tr('углев., г'), n.carbs)),
               ],
             ),
           ),
@@ -154,22 +164,27 @@ class _ReceiptBody extends ConsumerWidget {
           const SizedBox(height: Gap.m),
           AppCard(
             color: Theme.of(context).colorScheme.secondaryContainer,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.eco_outlined),
-              const SizedBox(width: Gap.m),
-              // эмодзи из текста бэкенда убираем: на вебе он тянет из сети тяжёлый шрифт
-              Expanded(child: Text(tip.replaceFirst(RegExp(r'^[^\p{L}\p{N}]+', unicode: true), ''))),
-            ]),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.eco_outlined),
+                const SizedBox(width: Gap.m),
+                // эмодзи из текста бэкенда убираем: на вебе он тянет из сети тяжёлый шрифт
+                Expanded(child: Text(tip.replaceFirst(RegExp(r'^[^\p{L}\p{N}]+', unicode: true), ''))),
+              ],
+            ),
           ),
         ],
-        SectionHeader('Позиции · ${r.items.length}'),
+        SectionHeader(tr('Позиции · {0}', [r.items.length])),
         Card(
-          child: Column(children: [
-            for (final (i, item) in r.items.indexed) ...[
-              if (i > 0) const Divider(indent: 68),
-              _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
+          child: Column(
+            children: [
+              for (final (i, item) in r.items.indexed) ...[
+                if (i > 0) const Divider(indent: 68),
+                _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
+              ],
             ],
-          ]),
+          ),
         ),
       ],
     );
@@ -240,9 +255,9 @@ class _ItemTile extends ConsumerWidget {
         [
           '${qty(item.quantity)} ${item.unitLabel}',
           if (category != null) category!.name,
-          if (item.isImpulse) 'спонтанно',
-          if (item.planned == false) 'не из списка',
-          if (health != null && health <= 2) 'вредно',
+          if (item.isImpulse) tr('спонтанно'),
+          if (item.planned == false) tr('не из списка'),
+          if (health != null && health <= 2) tr('вредно'),
         ].join(' · '),
       ),
       trailing: MoneyText(item.total, receipt.currency, round: false),
@@ -324,12 +339,12 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
         children: [
           TextField(
             controller: _name,
-            decoration: const InputDecoration(labelText: 'Название'),
+            decoration: InputDecoration(labelText: tr('Название')),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _total,
-            decoration: const InputDecoration(labelText: 'Сумма'),
+            decoration: InputDecoration(labelText: tr('Сумма')),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
           ),
@@ -337,13 +352,13 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
           DropdownButtonFormField<int>(
             initialValue: _categoryId,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Категория'),
+            decoration: InputDecoration(labelText: tr('Категория')),
             items: [for (final c in categories) DropdownMenuItem(value: c.id, child: Text(label(c)))],
             onChanged: (v) => setState(() => _categoryId = v),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Спонтанная покупка'),
+            title: Text(tr('Спонтанная покупка')),
             value: _impulse,
             onChanged: (v) => setState(() => _impulse = v),
           ),
@@ -351,7 +366,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
             OutlinedButton.icon(
               onPressed: () => Navigator.pop(context, <String, dynamic>{'prices': true}),
               icon: const Icon(Icons.storefront),
-              label: const Text('Где дешевле'),
+              label: Text(tr('Где дешевле')),
             ),
           const SizedBox(height: 8),
           OverflowBar(
@@ -361,9 +376,9 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
               TextButton.icon(
                 onPressed: () => Navigator.pop(context, <String, dynamic>{'delete': true}),
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('Удалить позицию'),
+                label: Text(tr('Удалить позицию')),
               ),
-              FilledButton(onPressed: _save, child: const Text('Сохранить')),
+              FilledButton(onPressed: _save, child: Text(tr('Сохранить'))),
             ],
           ),
         ],

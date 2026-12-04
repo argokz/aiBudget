@@ -42,3 +42,8 @@ class UserOut(BaseModel):
     tg_id: int | None
     name: str
     language: str
+
+
+class UserUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    language: str | None = Field(default=None, pattern="^(ru|kk|en|uz)$")

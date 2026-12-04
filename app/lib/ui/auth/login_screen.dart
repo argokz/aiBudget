@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/auth.dart';
+import '../../l10n/l10n.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -59,54 +60,57 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
                 key: _form,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Icon(Icons.receipt_long, size: 64, color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(height: 12),
-                  Text('aiBudget', style: text.headlineMedium, textAlign: TextAlign.center),
-                  const SizedBox(height: 4),
-                  Text('Семейный бюджет и питание по чекам', style: text.bodyMedium, textAlign: TextAlign.center),
-                  const SizedBox(height: 32),
-                  if (_register) ...[
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(Icons.receipt_long, size: 64, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(height: 12),
+                    Text('aiBudget', style: text.headlineMedium, textAlign: TextAlign.center),
+                    const SizedBox(height: 4),
+                    Text(tr('Семейный бюджет и питание по чекам'), style: text.bodyMedium, textAlign: TextAlign.center),
+                    const SizedBox(height: 32),
+                    if (_register) ...[
+                      TextFormField(
+                        controller: _name,
+                        decoration: InputDecoration(labelText: tr('Имя')),
+                        textInputAction: TextInputAction.next,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextFormField(
-                      controller: _name,
-                      decoration: const InputDecoration(labelText: 'Имя'),
+                      controller: _email,
+                      decoration: const InputDecoration(labelText: 'Email'),
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
                       textInputAction: TextInputAction.next,
+                      validator: (v) => (v ?? '').contains('@') ? null : tr('Введите email'),
                     ),
                     const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _password,
+                      decoration: InputDecoration(labelText: tr('Пароль')),
+                      obscureText: true,
+                      autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
+                      onFieldSubmitted: (_) => _submit(),
+                      validator: (v) => (v ?? '').length >= 8 ? null : tr('Минимум 8 символов'),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: _busy
+                          ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(_register ? tr('Зарегистрироваться') : tr('Войти')),
+                    ),
+                    TextButton(
+                      onPressed: _busy ? null : () => setState(() => _register = !_register),
+                      child: Text(_register ? tr('Уже есть аккаунт? Войти') : tr('Нет аккаунта? Регистрация')),
+                    ),
                   ],
-                  TextFormField(
-                    controller: _email,
-                    decoration: const InputDecoration(labelText: 'Email'),
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    textInputAction: TextInputAction.next,
-                    validator: (v) => (v ?? '').contains('@') ? null : 'Введите email',
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _password,
-                    decoration: const InputDecoration(labelText: 'Пароль'),
-                    obscureText: true,
-                    autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
-                    onFieldSubmitted: (_) => _submit(),
-                    validator: (v) => (v ?? '').length >= 8 ? null : 'Минимум 8 символов',
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: _busy
-                        ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(_register ? 'Зарегистрироваться' : 'Войти'),
-                  ),
-                  TextButton(
-                    onPressed: _busy ? null : () => setState(() => _register = !_register),
-                    child: Text(_register ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Регистрация'),
-                  ),
-                ]),
+                ),
               ),
             ),
           ),

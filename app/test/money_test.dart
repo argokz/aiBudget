@@ -3,7 +3,6 @@ import 'package:aibudget/models/models.dart';
 import 'package:aibudget/state/auth.dart';
 import 'package:aibudget/core/format.dart';
 import 'package:aibudget/ui/money/dialogs.dart';
-import 'package:aibudget/ui/money/goals_tab.dart';
 import 'package:aibudget/ui/money/wishlist_tab.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,7 +59,7 @@ void main() {
     expect(waitText(const Duration(hours: 50)), 'подумать ещё 2 д 2 ч');
     expect(waitText(const Duration(hours: 5, minutes: 10)), 'подумать ещё 5 ч');
     expect(waitText(const Duration(minutes: 0)), 'подумать ещё 1 мин');
-    expect(inMonth(DateTime(2027, 3, 1)), 'в марте 2027');
+    expect(monthYearIn(DateTime(2027, 3, 1)), 'в марте 2027');
     expect(money(8289.48, 'KZT', round: true), '8\u00a0289 ₸');
   });
 

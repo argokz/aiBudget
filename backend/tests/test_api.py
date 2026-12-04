@@ -129,3 +129,13 @@ async def test_telegram_webapp_login(client):
     fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     r = await client.post("/auth/telegram-webapp", json={"init_data": urlencode(fields)})
     assert r.status_code == 200, r.text
+
+
+async def test_update_language(client):
+    h = await _register(client, "lang@example.com")
+    r = await client.patch("/auth/me", headers=h, json={"language": "kk"})
+    assert r.status_code == 200 and r.json()["language"] == "kk"
+    assert (await client.get("/auth/me", headers=h)).json()["language"] == "kk"
+    assert (await client.patch("/auth/me", headers=h, json={"language": "de"})).status_code == 422
+    r = await client.patch("/auth/me", headers=h, json={"name": "  Айгерим "})
+    assert r.json()["name"] == "Айгерим" and r.json()["language"] == "kk"

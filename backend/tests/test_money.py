@@ -88,12 +88,14 @@ async def test_alerts_sent_once_per_threshold(session):
     when = datetime.now(UTC)
     await _receipt(session, household, user, when, [("food.dairy", 8500)])
     msgs = await check_budget_alerts(session, household, when)
-    assert len(msgs) == 1 and "🟡" in msgs[0] and "85%" in msgs[0]
+    assert len(msgs) == 1 and "🟡" in msgs[0].text() and "85%" in msgs[0].text()
+    assert msgs[0].text("en").startswith("🟡 “Groceries”: 85% of the limit spent")
     assert await check_budget_alerts(session, household, when) == []  # повторно не шлём
 
     await _receipt(session, household, user, when, [("food.meat", 2000)])
     msgs = await check_budget_alerts(session, household, when)
-    assert len(msgs) == 1 and "🔴" in msgs[0] and "исчерпан" in msgs[0]
+    assert len(msgs) == 1 and "🔴" in msgs[0].text() and "исчерпан" in msgs[0].text()
+    assert "«Азық-түлік» лимиті таусылды" in msgs[0].text("kk")
     assert await check_budget_alerts(session, household, when) == []
 
 

@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../state/net.dart';
 import '../widgets.dart';
 import 'tokens.dart';
+import '../../l10n/l10n.dart';
 
 /// Сумма денег: цифры одинаковой ширины, чтобы столбцы не «прыгали».
 class MoneyText extends StatelessWidget {
@@ -19,15 +20,15 @@ class MoneyText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-        money(amount, currency, round: round),
-        style: (style ?? DefaultTextStyle.of(context).style).copyWith(
-          fontFeatures: const [FontFeature.tabularFigures()],
-          color: color,
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.fade,
-        softWrap: false,
-      );
+    money(amount, currency, round: round),
+    style: (style ?? DefaultTextStyle.of(context).style).copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: color,
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.fade,
+    softWrap: false,
+  );
 }
 
 /// Карточка с единым радиусом и откликом на нажатие.
@@ -40,9 +41,12 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        color: color,
-        child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
-      );
+    color: color,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(padding: padding, child: child),
+    ),
+  );
 }
 
 class SectionHeader extends StatelessWidget {
@@ -54,17 +58,19 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: padding ?? const EdgeInsets.fromLTRB(Gap.xs, Gap.xl, Gap.xs, Gap.s),
-        child: Row(children: [
-          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-          if (action != null)
-            TextButton(
-              onPressed: onAction,
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              child: Text(action!),
-            ),
-        ]),
-      );
+    padding: padding ?? const EdgeInsets.fromLTRB(Gap.xs, Gap.xl, Gap.xs, Gap.s),
+    child: Row(
+      children: [
+        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+        if (action != null)
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            child: Text(action!),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Полоса прогресса, которая плавно «доезжает» до значения.
@@ -114,7 +120,14 @@ class _BarPainter extends CustomPainter {
 
 /// Кольцо прогресса (калории, лимит) с плавной анимацией.
 class AnimatedRing extends StatelessWidget {
-  const AnimatedRing({super.key, required this.value, required this.child, this.size = 120, this.stroke = 10, this.color});
+  const AnimatedRing({
+    super.key,
+    required this.value,
+    required this.child,
+    this.size = 120,
+    this.stroke = 10,
+    this.color,
+  });
   final double value;
   final Widget child;
   final double size;
@@ -206,9 +219,9 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-        opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
-        child: ExcludeSemantics(child: widget.child),
-      );
+    opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
+    child: ExcludeSemantics(child: widget.child),
+  );
 }
 
 class Bone extends StatelessWidget {
@@ -219,13 +232,13 @@ class Bone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(radius),
-        ),
-      );
+    width: width,
+    height: height,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(radius),
+    ),
+  );
 }
 
 /// Типовой скелетон списка: карточка-заголовок + строки.
@@ -236,42 +249,41 @@ class ListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Skeleton(
-        child: ListView(
-          physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(Gap.l),
-          children: [
-            if (header) ...[const Bone(height: 120, radius: Radii.l), const SizedBox(height: Gap.xl)],
-            for (var i = 0; i < rows; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: Gap.l),
-                child: Row(children: [
-                  const Bone(width: 40, height: 40, radius: 13),
-                  const SizedBox(width: Gap.m),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    child: ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(Gap.l),
+      children: [
+        if (header) ...[const Bone(height: 120, radius: Radii.l), const SizedBox(height: Gap.xl)],
+        for (var i = 0; i < rows; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Gap.l),
+            child: Row(
+              children: [
+                const Bone(width: 40, height: 40, radius: 13),
+                const SizedBox(width: Gap.m),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Bone(width: 120.0 + (i % 3) * 40),
                       const SizedBox(height: 6),
                       const Bone(width: 80, height: 10),
-                    ]),
+                    ],
                   ),
-                  const Bone(width: 60),
-                ]),
-              ),
-          ],
-        ),
-      );
+                ),
+                const Bone(width: 60),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Смена «загрузка → данные / ошибка» мягким растворением.
 /// При обновлении показывает прежние данные, а не скелетон.
 class AsyncSwitcher<T> extends StatelessWidget {
-  const AsyncSwitcher({
-    super.key,
-    required this.value,
-    required this.data,
-    this.loading,
-    this.onRetry,
-  });
+  const AsyncSwitcher({super.key, required this.value, required this.data, this.loading, this.onRetry});
   final AsyncValue<T> value;
   final Widget Function(T data) data;
   final Widget? loading;
@@ -283,15 +295,14 @@ class AsyncSwitcher<T> extends StatelessWidget {
     if (value.hasValue) {
       child = KeyedSubtree(key: const ValueKey('data'), child: data(value.requireValue));
     } else if (value.hasError) {
-      child = KeyedSubtree(key: const ValueKey('error'), child: ErrorView(value.error!, onRetry: onRetry));
+      child = KeyedSubtree(
+        key: const ValueKey('error'),
+        child: ErrorView(value.error!, onRetry: onRetry),
+      );
     } else {
       child = KeyedSubtree(key: const ValueKey('loading'), child: loading ?? const ListSkeleton());
     }
-    return AnimatedSwitcher(
-      duration: Motion.of(context, Motion.normal),
-      switchInCurve: Motion.curve,
-      child: child,
-    );
+    return AnimatedSwitcher(duration: Motion.of(context, Motion.normal), switchInCurve: Motion.curve, child: child);
   }
 }
 
@@ -313,14 +324,18 @@ class OfflineBanner extends ConsumerWidget {
                 bottom: false,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Gap.l, vertical: 6),
-                  child: Row(children: [
-                    Icon(Icons.cloud_off, size: 16, color: scheme.onInverseSurface),
-                    const SizedBox(width: Gap.s),
-                    Expanded(
-                      child: Text('Нет сети — показаны сохранённые данные',
-                          style: TextStyle(color: scheme.onInverseSurface, fontSize: 13)),
-                    ),
-                  ]),
+                  child: Row(
+                    children: [
+                      Icon(Icons.cloud_off, size: 16, color: scheme.onInverseSurface),
+                      const SizedBox(width: Gap.s),
+                      Expanded(
+                        child: Text(
+                          tr('Нет сети — показаны сохранённые данные'),
+                          style: TextStyle(color: scheme.onInverseSurface, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             )

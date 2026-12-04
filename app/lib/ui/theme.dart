@@ -10,7 +10,8 @@ ThemeData buildTheme(Brightness brightness) {
   final scheme = ColorScheme.fromSeed(
     seedColor: brand,
     brightness: brightness,
-    dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+    // tonalSpot: светлые «контейнерные» цвета с хорошим контрастом текста (fidelity делал их почти фирменно-тёмными).
+    dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
   );
   // Светлая тема: серо-зелёный фон + белые карточки (как в современных банковских приложениях).
   final background = dark ? scheme.surface : scheme.surfaceContainerLow;
@@ -128,9 +129,9 @@ ThemeData buildTheme(Brightness brightness) {
       borderRadius: BorderRadius.circular(8),
     ),
     // Лёгкий переход «растворение + сдвиг» на всех платформах — плавно и недорого для GPU.
-    pageTransitionsTheme: PageTransitionsTheme(builders: {
-      for (final p in TargetPlatform.values) p: const FadeForwardsPageTransitionsBuilder(),
-    }),
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {for (final p in TargetPlatform.values) p: const FadeForwardsPageTransitionsBuilder()},
+    ),
   );
 }
 

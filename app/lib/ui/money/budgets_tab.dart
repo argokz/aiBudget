@@ -10,12 +10,13 @@ import '../design/categories.dart';
 import '../widgets.dart';
 import 'dialogs.dart';
 import '../design/components.dart';
+import '../../l10n/l10n.dart';
 
 Color levelColor(BuildContext context, BudgetLevel level) => switch (level) {
-      BudgetLevel.ok => const Color(0xFF2E9E5B),
-      BudgetLevel.warning => const Color(0xFFE0A100),
-      BudgetLevel.over => Theme.of(context).colorScheme.error,
-    };
+  BudgetLevel.ok => const Color(0xFF2E9E5B),
+  BudgetLevel.warning => const Color(0xFFE0A100),
+  BudgetLevel.over => Theme.of(context).colorScheme.error,
+};
 
 class BudgetsTab extends ConsumerWidget {
   const BudgetsTab({super.key});
@@ -33,7 +34,7 @@ class BudgetsTab extends ConsumerWidget {
               heroTag: 'budget',
               onPressed: () => _create(context, ref, budgets.value),
               icon: const Icon(Icons.add),
-              label: const Text('Лимит'),
+              label: Text(tr('Лимит')),
             )
           : null,
       body: budgets.when(
@@ -43,26 +44,37 @@ class BudgetsTab extends ConsumerWidget {
         data: (b) => RefreshIndicator(
           onRefresh: () => ref.refresh(budgetsProvider.future),
           child: b.items.isEmpty
-              ? ListView(children: [
-                  const SizedBox(height: 60),
-                  EmptyView(
-                    icon: Icons.speed,
-                    title: 'Лимиты не заданы',
-                    subtitle: canManage
-                        ? 'Задайте, сколько семья готова тратить в месяц — на всё или на отдельные категории. '
-                            'Мы предупредим в Telegram на 80% и 100%.'
-                        : 'Лимиты настраивает владелец или администратор семьи.',
-                  ),
-                ])
-              : ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
-                  const LeftoverCard(),
-                  Text(_monthTitle(b.month), style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  for (final s in b.items) ...[
-                    _BudgetCard(status: s, currency: currency, onTap: canManage ? () => _edit(context, ref, s) : null),
-                    const SizedBox(height: 12),
+              ? ListView(
+                  children: [
+                    const SizedBox(height: 60),
+                    EmptyView(
+                      icon: Icons.speed,
+                      title: tr('Лимиты не заданы'),
+                      subtitle: canManage
+                          ? tr(
+                              'Задайте, сколько семья готова тратить в месяц — на всё или на отдельные категории. Мы предупредим в Telegram на 80% и 100%.',
+                            )
+                          : tr('Лимиты настраивает владелец или администратор семьи.'),
+                    ),
                   ],
-                ]),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                  children: [
+                    const LeftoverCard(),
+                    Text(_monthTitle(b.month), style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    for (final s in b.items) ...[
+                      _BudgetCard(
+                        status: s,
+                        label: budgetLabel(ref.watch(categoriesBySlugProvider), s),
+                        currency: currency,
+                        onTap: canManage ? () => _edit(context, ref, s) : null,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ],
+                ),
         ),
       ),
     );
@@ -70,7 +82,7 @@ class BudgetsTab extends ConsumerWidget {
 
   static String _monthTitle(String month) {
     final parts = month.split('-');
-    final title = DateFormat('LLLL y', 'ru').format(DateTime(int.parse(parts[0]), int.parse(parts[1])));
+    final title = DateFormat('LLLL y', localeCode).format(DateTime(int.parse(parts[0]), int.parse(parts[1])));
     return title[0].toUpperCase() + title.substring(1);
   }
 
@@ -97,18 +109,21 @@ class BudgetsTab extends ConsumerWidget {
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.edit),
-            title: const Text('Изменить лимит'),
-            onTap: () => Navigator.pop(context, 'edit'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline),
-            title: const Text('Удалить лимит'),
-            onTap: () => Navigator.pop(context, 'delete'),
-          ),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: Text(tr('Изменить лимит')),
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: Text(tr('Удалить лимит')),
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+          ],
+        ),
       ),
     );
     if (action == null || !context.mounted) return;
@@ -116,13 +131,14 @@ class BudgetsTab extends ConsumerWidget {
       final household = await ref.read(currentHouseholdProvider.future);
       final api = ref.read(apiProvider);
       if (action == 'delete') {
-        if (!context.mounted || !await confirm(context, 'Удалить лимит?', '«${s.categoryName}»', action: 'Удалить')) {
+        if (!context.mounted ||
+            !await confirm(context, tr('Удалить лимит?'), '«${budgetLabel(ref.read(categoriesBySlugProvider), s)}»', action: tr('Удалить'))) {
           return;
         }
         await api.deleteBudget(household.id, s.id);
       } else {
         if (!context.mounted) return;
-        final limit = await askAmount(context, title: 'Лимит «${s.categoryName}»', hint: 'Сумма на месяц');
+        final limit = await askAmount(context, title: tr('Лимит «{0}»', [budgetLabel(ref.read(categoriesBySlugProvider), s)]), hint: tr('Сумма на месяц'));
         if (limit == null) return;
         await api.updateBudget(household.id, s.id, limit);
       }
@@ -134,8 +150,9 @@ class BudgetsTab extends ConsumerWidget {
 }
 
 class _BudgetCard extends StatelessWidget {
-  const _BudgetCard({required this.status, required this.currency, this.onTap});
+  const _BudgetCard({required this.status, required this.label, required this.currency, this.onTap});
   final BudgetStatus status;
+  final String label;
   final String currency;
   final VoidCallback? onTap;
 
@@ -150,33 +167,40 @@ class _BudgetCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              CategoryAvatar(s.categorySlug ?? 'other', size: 36),
-              const SizedBox(width: 12),
-              Expanded(child: Text(s.categoryName, style: text.titleMedium)),
-              Text('${s.percent.round()}%', style: text.titleMedium?.copyWith(color: color)),
-            ]),
-            const SizedBox(height: 12),
-            AnimatedBar(value: s.percent / 100, color: color, background: color.withValues(alpha: 0.15), height: 10),
-            const SizedBox(height: 8),
-            Text('${money(s.spent, currency, round: true)} из ${money(s.limit, currency, round: true)}'),
-            if (s.level == BudgetLevel.over)
-              Text('Перерасход ${money(-s.remaining, currency, round: true)}', style: TextStyle(color: color))
-            else
-              Text(
-                'Осталось ${money(s.remaining, currency, round: true)}'
-                '${s.dailyAllowance != null ? ' · ~${money(s.dailyAllowance, currency, round: true)} в день' : ''}',
-                style: text.bodySmall,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CategoryAvatar(s.categorySlug ?? 'other', size: 36),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(label, style: text.titleMedium)),
+                  Text('${s.percent.round()}%', style: text.titleMedium?.copyWith(color: color)),
+                ],
               ),
-            if (s.forecastOver && s.level != BudgetLevel.over) ...[
-              const SizedBox(height: 4),
-              Text(
-                'При таком темпе за месяц выйдет ${money(s.forecast, currency, round: true)}',
-                style: text.bodySmall?.copyWith(color: levelColor(context, BudgetLevel.warning)),
-              ),
+              const SizedBox(height: 12),
+              AnimatedBar(value: s.percent / 100, color: color, background: color.withValues(alpha: 0.15), height: 10),
+              const SizedBox(height: 8),
+              Text(tr('{0} из {1}', [money(s.spent, currency, round: true), money(s.limit, currency, round: true)])),
+              if (s.level == BudgetLevel.over)
+                Text(tr('Перерасход {0}', [money(-s.remaining, currency, round: true)]), style: TextStyle(color: color))
+              else
+                Text(
+                  tr('Осталось {0}{1}', [
+                    money(s.remaining, currency, round: true),
+                    s.dailyAllowance != null ? tr(' · ~{0} в день', [money(s.dailyAllowance, currency, round: true)]) : '',
+                  ]),
+                  style: text.bodySmall,
+                ),
+              if (s.forecastOver && s.level != BudgetLevel.over) ...[
+                const SizedBox(height: 4),
+                Text(
+                  tr('При таком темпе за месяц выйдет {0}', [money(s.forecast, currency, round: true)]),
+                  style: text.bodySmall?.copyWith(color: levelColor(context, BudgetLevel.warning)),
+                ),
+              ],
             ],
-          ]),
+          ),
         ),
       ),
     );
@@ -210,42 +234,44 @@ class _BudgetDialogState extends State<_BudgetDialog> {
     final byId = {for (final c in widget.categories) c.id: c};
     String label(Category c) => c.parentId == null ? c.name : '   ${c.name}';
     return AlertDialog(
-      title: const Text('Новый лимит'),
+      title: Text(tr('Новый лимит')),
       content: Form(
         key: _form,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButtonFormField<int?>(
-            initialValue: _categoryId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'На что'),
-            items: [
-              if (!widget.taken.contains(null))
-                const DropdownMenuItem<int?>(value: null, child: Text('Все расходы')),
-              for (final c in widget.categories)
-                if (!widget.taken.contains(c.id) && (c.parentId == null || byId[c.parentId] != null))
-                  DropdownMenuItem<int?>(value: c.id, child: Text(label(c), overflow: TextOverflow.ellipsis)),
-            ],
-            onChanged: (v) => setState(() => _categoryId = v),
-          ),
-          const SizedBox(height: 12),
-          AmountField(controller: _amount, label: 'Сумма на месяц'),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<int?>(
+              initialValue: _categoryId,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('На что')),
+              items: [
+                if (!widget.taken.contains(null)) DropdownMenuItem<int?>(value: null, child: Text(tr('Все расходы'))),
+                for (final c in widget.categories)
+                  if (!widget.taken.contains(c.id) && (c.parentId == null || byId[c.parentId] != null))
+                    DropdownMenuItem<int?>(
+                      value: c.id,
+                      child: Text(label(c), overflow: TextOverflow.ellipsis),
+                    ),
+              ],
+              onChanged: (v) => setState(() => _categoryId = v),
+            ),
+            const SizedBox(height: 12),
+            AmountField(controller: _amount, label: tr('Сумма на месяц')),
+          ],
+        ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Отмена'))),
         FilledButton(
           onPressed: () {
             if (_form.currentState!.validate()) Navigator.pop(context, (_categoryId, parseAmount(_amount.text)!));
           },
-          child: const Text('Создать'),
+          child: Text(tr('Создать')),
         ),
       ],
     );
   }
 }
-
-const _monthsPrep = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре',
-  'ноябре', 'декабре'];
 
 /// «В ноябре вы уложились в лимит — отправьте остаток в копилку».
 class LeftoverCard extends ConsumerWidget {
@@ -258,24 +284,32 @@ class LeftoverCard extends ConsumerWidget {
     if (household == null || left == null || !left.canTransfer || !household.myRole.canAddReceipts) {
       return const SizedBox.shrink();
     }
-    final month = _monthsPrep[int.parse(left.month.split('-')[1]) - 1];
+    final parts = left.month.split('-');
+    final month = capitalize(monthIn(DateTime(int.parse(parts[0]), int.parse(parts[1]))));
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Card(
         color: Theme.of(context).colorScheme.primaryContainer,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('В $month вы уложились в лимит', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text('Осталось ${money(left.amount, household.currency, round: true)}. Отложите их, пока не потратились.'),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: () => _transfer(context, ref, left, household.currency),
-              icon: const Icon(Icons.savings),
-              label: const Text('В копилку'),
-            ),
-          ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('{0} вы уложились в лимит', [month]), style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                tr('Осталось {0}. Отложите их, пока не потратились.', [
+                  money(left.amount, household.currency, round: true),
+                ]),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => _transfer(context, ref, left, household.currency),
+                icon: const Icon(Icons.savings),
+                label: Text(tr('В копилку')),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -286,13 +320,13 @@ class LeftoverCard extends ConsumerWidget {
     final goals = await ref.read(apiProvider).goals(household.id);
     if (!context.mounted) return;
     if (goals.isEmpty) {
-      showError(context, 'Сначала создайте копилку на вкладке «Копилки»');
+      showError(context, tr('Сначала создайте копилку на вкладке «Копилки»'));
       return;
     }
     final goalId = await showDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text('${money(left.amount, currency, round: true)} — в какую копилку?'),
+        title: Text(tr('{0} — в какую копилку?', [money(left.amount, currency, round: true)])),
         children: [
           for (final g in goals)
             SimpleDialogOption(onPressed: () => Navigator.pop(context, g.id), child: Text('${g.emoji} ${g.name}')),
@@ -305,7 +339,7 @@ class LeftoverCard extends ConsumerWidget {
       await ref.read(apiProvider).transferLeftover(household.id, left.month, goalId);
       ref.invalidate(leftoverProvider);
       ref.invalidate(goalsProvider);
-      if (context.mounted) showError(context, 'Готово! ${money(left.amount, currency, round: true)} в копилке');
+      if (context.mounted) showError(context, tr('Готово! {0} в копилке', [money(left.amount, currency, round: true)]));
     } catch (e) {
       if (context.mounted) showError(context, e);
     }

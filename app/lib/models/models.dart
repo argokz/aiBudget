@@ -1,6 +1,8 @@
 /// Модели ответов API бэкенда aiBudget (см. backend/app/schemas).
 library;
 
+import '../l10n/l10n.dart';
+
 double _num(Object? v) => v == null ? 0 : double.parse(v.toString());
 double? _numOrNull(Object? v) => v == null ? null : double.parse(v.toString());
 DateTime? _date(Object? v) => v == null ? null : DateTime.parse(v as String).toLocal();
@@ -11,24 +13,30 @@ Role _role(Object? v) => Role.values.byName(v as String);
 
 extension RoleX on Role {
   String get title => switch (this) {
-        Role.owner => 'Владелец',
-        Role.admin => 'Администратор',
-        Role.member => 'Участник',
-        Role.child => 'Ребёнок',
-      };
+    Role.owner => tr('Владелец'),
+    Role.admin => tr('Администратор'),
+    Role.member => tr('Участник'),
+    Role.child => tr('Ребёнок'),
+  };
   bool get canAddReceipts => this != Role.child;
   bool get canManage => this == Role.owner || this == Role.admin;
 }
 
 class User {
-  User({required this.id, this.email, this.tgId, required this.name});
-  factory User.fromJson(Map<String, dynamic> j) =>
-      User(id: j['id'] as int, email: j['email'] as String?, tgId: j['tg_id'] as int?, name: j['name'] as String);
+  User({required this.id, this.email, this.tgId, required this.name, this.language = 'ru'});
+  factory User.fromJson(Map<String, dynamic> j) => User(
+    id: j['id'] as int,
+    email: j['email'] as String?,
+    tgId: j['tg_id'] as int?,
+    name: j['name'] as String,
+    language: j['language'] as String? ?? 'ru',
+  );
 
   final int id;
   final String? email;
   final int? tgId;
   final String name;
+  final String language;
 }
 
 class Member {
@@ -51,13 +59,13 @@ class Household {
     required this.members,
   });
   factory Household.fromJson(Map<String, dynamic> j) => Household(
-        id: j['id'] as int,
-        name: j['name'] as String,
-        currency: j['currency'] as String,
-        country: j['country'] as String,
-        myRole: _role(j['my_role']),
-        members: [for (final m in j['members'] as List) Member.fromJson(m as Map<String, dynamic>)],
-      );
+    id: j['id'] as int,
+    name: j['name'] as String,
+    currency: j['currency'] as String,
+    country: j['country'] as String,
+    myRole: _role(j['my_role']),
+    members: [for (final m in j['members'] as List) Member.fromJson(m as Map<String, dynamic>)],
+  );
 
   final int id;
   final String name;
@@ -70,11 +78,11 @@ class Household {
 class Invite {
   Invite({required this.code, required this.role, required this.expiresAt, this.telegramLink});
   factory Invite.fromJson(Map<String, dynamic> j) => Invite(
-        code: j['code'] as String,
-        role: _role(j['role']),
-        expiresAt: _date(j['expires_at'])!,
-        telegramLink: j['telegram_link'] as String?,
-      );
+    code: j['code'] as String,
+    role: _role(j['role']),
+    expiresAt: _date(j['expires_at'])!,
+    telegramLink: j['telegram_link'] as String?,
+  );
 
   final String code;
   final Role role;
@@ -83,32 +91,50 @@ class Invite {
 }
 
 class Category {
-  Category({required this.id, required this.slug, this.parentId, required this.name, required this.isFood});
+  Category({
+    required this.id,
+    required this.slug,
+    this.parentId,
+    required this.nameRu,
+    String? nameKk,
+    String? nameEn,
+    required this.isFood,
+  }) : nameKk = nameKk ?? nameRu,
+       nameEn = nameEn ?? nameRu;
   factory Category.fromJson(Map<String, dynamic> j) => Category(
-        id: j['id'] as int,
-        slug: j['slug'] as String,
-        parentId: j['parent_id'] as int?,
-        name: j['name_ru'] as String,
-        isFood: j['is_food'] as bool,
-      );
+    id: j['id'] as int,
+    slug: j['slug'] as String,
+    parentId: j['parent_id'] as int?,
+    nameRu: j['name_ru'] as String,
+    nameKk: j['name_kk'] as String?,
+    nameEn: j['name_en'] as String?,
+    isFood: j['is_food'] as bool,
+  );
 
   final int id;
   final String slug;
   final int? parentId;
-  final String name;
+  final String nameRu, nameKk, nameEn;
   final bool isFood;
+
+  /// Название на языке интерфейса (переводы категорий хранятся на сервере).
+  String get name => switch (currentLang) {
+    AppLang.kk => nameKk,
+    AppLang.en => nameEn,
+    AppLang.ru => nameRu,
+  };
 }
 
 class Store {
   Store({required this.id, required this.name, this.chain, this.address, this.lat, this.lon});
   factory Store.fromJson(Map<String, dynamic> j) => Store(
-        id: j['id'] as int,
-        name: j['name'] as String,
-        chain: j['chain'] as String?,
-        address: j['address'] as String?,
-        lat: _numOrNull(j['lat']),
-        lon: _numOrNull(j['lon']),
-      );
+    id: j['id'] as int,
+    name: j['name'] as String,
+    chain: j['chain'] as String?,
+    address: j['address'] as String?,
+    lat: _numOrNull(j['lat']),
+    lon: _numOrNull(j['lon']),
+  );
 
   final int id;
   final String name;
@@ -134,17 +160,17 @@ class Product {
     this.unhealthyReasons = const [],
   });
   factory Product.fromJson(Map<String, dynamic> j) => Product(
-        id: j['id'] as int,
-        name: j['name'] as String,
-        isFood: j['is_food'] as bool,
-        netWeightG: _numOrNull(j['net_weight_g']),
-        kcal: _numOrNull(j['kcal_100g']),
-        protein: _numOrNull(j['protein_100g']),
-        fat: _numOrNull(j['fat_100g']),
-        carbs: _numOrNull(j['carbs_100g']),
-        healthScore: j['health_score'] as int?,
-        unhealthyReasons: [for (final r in j['unhealthy_reasons'] as List? ?? const []) r as String],
-      );
+    id: j['id'] as int,
+    name: j['name'] as String,
+    isFood: j['is_food'] as bool,
+    netWeightG: _numOrNull(j['net_weight_g']),
+    kcal: _numOrNull(j['kcal_100g']),
+    protein: _numOrNull(j['protein_100g']),
+    fat: _numOrNull(j['fat_100g']),
+    carbs: _numOrNull(j['carbs_100g']),
+    healthScore: j['health_score'] as int?,
+    unhealthyReasons: [for (final r in j['unhealthy_reasons'] as List? ?? const []) r as String],
+  );
 
   final int id;
   final String name;
@@ -172,11 +198,11 @@ enum ReceiptStatus {
 
 extension ReceiptStatusX on ReceiptStatus {
   String get title => switch (this) {
-        ReceiptStatus.processing => 'Распознаётся…',
-        ReceiptStatus.done => 'Готово',
-        ReceiptStatus.needsReview => 'Проверьте',
-        ReceiptStatus.failed => 'Ошибка',
-      };
+    ReceiptStatus.processing => tr('Распознаётся…'),
+    ReceiptStatus.done => tr('Готово'),
+    ReceiptStatus.needsReview => tr('Проверьте'),
+    ReceiptStatus.failed => tr('Ошибка'),
+  };
 }
 
 class ReceiptItem {
@@ -193,17 +219,17 @@ class ReceiptItem {
     this.product,
   });
   factory ReceiptItem.fromJson(Map<String, dynamic> j) => ReceiptItem(
-        id: j['id'] as int,
-        rawName: j['raw_name'] as String,
-        quantity: _num(j['quantity']),
-        unit: j['unit'] as String,
-        unitPrice: _numOrNull(j['unit_price']),
-        total: _num(j['total']),
-        categoryId: j['category_id'] as int?,
-        isImpulse: j['is_impulse'] as bool,
-        planned: j['planned'] as bool?,
-        product: j['product'] == null ? null : Product.fromJson(j['product'] as Map<String, dynamic>),
-      );
+    id: j['id'] as int,
+    rawName: j['raw_name'] as String,
+    quantity: _num(j['quantity']),
+    unit: j['unit'] as String,
+    unitPrice: _numOrNull(j['unit_price']),
+    total: _num(j['total']),
+    categoryId: j['category_id'] as int?,
+    isImpulse: j['is_impulse'] as bool,
+    planned: j['planned'] as bool?,
+    product: j['product'] == null ? null : Product.fromJson(j['product'] as Map<String, dynamic>),
+  );
 
   final int id;
   final String rawName;
@@ -216,7 +242,11 @@ class ReceiptItem {
   final bool? planned; // false — куплено не по списку покупок
   final Product? product;
 
-  String get unitLabel => switch (unit) { 'kg' => 'кг', 'l' => 'л', _ => 'шт' };
+  String get unitLabel => switch (unit) {
+    'kg' => tr('кг'),
+    'l' => tr('л'),
+    _ => tr('шт'),
+  };
 }
 
 class Receipt {
@@ -235,19 +265,19 @@ class Receipt {
     this.tips = const [],
   });
   factory Receipt.fromJson(Map<String, dynamic> j) => Receipt(
-        id: j['id'] as int,
-        status: ReceiptStatus.parse(j['status'] as String),
-        purchasedAt: _date(j['purchased_at']),
-        total: _numOrNull(j['total']),
-        currency: j['currency'] as String,
-        store: j['store'] == null ? null : Store.fromJson(j['store'] as Map<String, dynamic>),
-        userId: j['user_id'] as int?,
-        error: j['error'] as String?,
-        reviewNote: j['review_note'] as String?,
-        createdAt: _date(j['created_at'])!,
-        items: [for (final i in j['items'] as List? ?? const []) ReceiptItem.fromJson(i as Map<String, dynamic>)],
-        tips: [for (final t in j['tips'] as List? ?? const []) t as String],
-      );
+    id: j['id'] as int,
+    status: ReceiptStatus.parse(j['status'] as String),
+    purchasedAt: _date(j['purchased_at']),
+    total: _numOrNull(j['total']),
+    currency: j['currency'] as String,
+    store: j['store'] == null ? null : Store.fromJson(j['store'] as Map<String, dynamic>),
+    userId: j['user_id'] as int?,
+    error: j['error'] as String?,
+    reviewNote: j['review_note'] as String?,
+    createdAt: _date(j['created_at'])!,
+    items: [for (final i in j['items'] as List? ?? const []) ReceiptItem.fromJson(i as Map<String, dynamic>)],
+    tips: [for (final t in j['tips'] as List? ?? const []) t as String],
+  );
 
   final int id;
   final ReceiptStatus status;
@@ -267,12 +297,8 @@ class Receipt {
 
 class Amount {
   Amount({this.key, required this.name, required this.amount, required this.share});
-  factory Amount.fromJson(Map<String, dynamic> j) => Amount(
-        key: j['key']?.toString(),
-        name: j['name'] as String,
-        amount: _num(j['amount']),
-        share: _num(j['share']),
-      );
+  factory Amount.fromJson(Map<String, dynamic> j) =>
+      Amount(key: j['key']?.toString(), name: j['name'] as String, amount: _num(j['amount']), share: _num(j['share']));
 
   final String? key;
   final String name;
@@ -290,13 +316,13 @@ class Nutrition {
     required this.unhealthyAmount,
   });
   factory Nutrition.fromJson(Map<String, dynamic> j) => Nutrition(
-        kcal: _num(j['kcal']),
-        protein: _num(j['protein_g']),
-        fat: _num(j['fat_g']),
-        carbs: _num(j['carbs_g']),
-        sugar: _num(j['sugar_g']),
-        unhealthyAmount: _num(j['unhealthy_amount']),
-      );
+    kcal: _num(j['kcal']),
+    protein: _num(j['protein_g']),
+    fat: _num(j['fat_g']),
+    carbs: _num(j['carbs_g']),
+    sugar: _num(j['sugar_g']),
+    unhealthyAmount: _num(j['unhealthy_amount']),
+  );
 
   final double kcal, protein, fat, carbs, sugar, unhealthyAmount;
 }
@@ -367,19 +393,19 @@ class BudgetStatus {
     this.dailyAllowance,
   });
   factory BudgetStatus.fromJson(Map<String, dynamic> j) => BudgetStatus(
-        id: j['id'] as int,
-        categoryId: j['category_id'] as int?,
-        categorySlug: j['category_slug'] as String?,
-        categoryName: j['category_name'] as String,
-        limit: _num(j['limit']),
-        spent: _num(j['spent']),
-        remaining: _num(j['remaining']),
-        percent: _num(j['percent']),
-        level: BudgetLevel.values.byName(j['level'] as String),
-        forecast: _num(j['forecast']),
-        forecastOver: j['forecast_over'] as bool,
-        dailyAllowance: _numOrNull(j['daily_allowance']),
-      );
+    id: j['id'] as int,
+    categoryId: j['category_id'] as int?,
+    categorySlug: j['category_slug'] as String?,
+    categoryName: j['category_name'] as String,
+    limit: _num(j['limit']),
+    spent: _num(j['spent']),
+    remaining: _num(j['remaining']),
+    percent: _num(j['percent']),
+    level: BudgetLevel.values.byName(j['level'] as String),
+    forecast: _num(j['forecast']),
+    forecastOver: j['forecast_over'] as bool,
+    dailyAllowance: _numOrNull(j['daily_allowance']),
+  );
 
   final int id;
   final int? categoryId;
@@ -393,25 +419,31 @@ class BudgetStatus {
 
 class Budgets {
   Budgets(this.month, this.items);
-  factory Budgets.fromJson(Map<String, dynamic> j) => Budgets(
-        j['month'] as String,
-        [for (final b in j['budgets'] as List) BudgetStatus.fromJson(b as Map<String, dynamic>)],
-      );
+  factory Budgets.fromJson(Map<String, dynamic> j) => Budgets(j['month'] as String, [
+    for (final b in j['budgets'] as List) BudgetStatus.fromJson(b as Map<String, dynamic>),
+  ]);
 
   final String month; // 2026-12
   final List<BudgetStatus> items;
 }
 
 class Contribution {
-  Contribution({required this.id, this.userId, required this.amount, required this.source, this.note, required this.createdAt});
+  Contribution({
+    required this.id,
+    this.userId,
+    required this.amount,
+    required this.source,
+    this.note,
+    required this.createdAt,
+  });
   factory Contribution.fromJson(Map<String, dynamic> j) => Contribution(
-        id: j['id'] as int,
-        userId: j['user_id'] as int?,
-        amount: _num(j['amount']),
-        source: j['source'] as String,
-        note: j['note'] as String?,
-        createdAt: _date(j['created_at'])!,
-      );
+    id: j['id'] as int,
+    userId: j['user_id'] as int?,
+    amount: _num(j['amount']),
+    source: j['source'] as String,
+    note: j['note'] as String?,
+    createdAt: _date(j['created_at'])!,
+  );
 
   final int id;
   final int? userId;
@@ -441,21 +473,21 @@ class Goal {
     this.recent = const [],
   });
   factory Goal.fromJson(Map<String, dynamic> j) => Goal(
-        id: j['id'] as int,
-        name: j['name'] as String,
-        emoji: j['emoji'] as String,
-        target: _num(j['target_amount']),
-        deadline: _day(j['deadline']),
-        saved: _num(j['saved']),
-        remaining: _num(j['remaining']),
-        percent: _num(j['percent']),
-        monthlyNeeded: _numOrNull(j['monthly_needed']),
-        monthlyPace: _num(j['monthly_pace']),
-        eta: _day(j['eta']),
-        onTrack: j['on_track'] as bool?,
-        achieved: j['achieved_at'] != null,
-        recent: [for (final c in j['recent'] as List? ?? const []) Contribution.fromJson(c as Map<String, dynamic>)],
-      );
+    id: j['id'] as int,
+    name: j['name'] as String,
+    emoji: j['emoji'] as String,
+    target: _num(j['target_amount']),
+    deadline: _day(j['deadline']),
+    saved: _num(j['saved']),
+    remaining: _num(j['remaining']),
+    percent: _num(j['percent']),
+    monthlyNeeded: _numOrNull(j['monthly_needed']),
+    monthlyPace: _num(j['monthly_pace']),
+    eta: _day(j['eta']),
+    onTrack: j['on_track'] as bool?,
+    achieved: j['achieved_at'] != null,
+    recent: [for (final c in j['recent'] as List? ?? const []) Contribution.fromJson(c as Map<String, dynamic>)],
+  );
 
   final int id;
   final String name;
@@ -485,16 +517,16 @@ class Wish {
     this.goalId,
   });
   factory Wish.fromJson(Map<String, dynamic> j) => Wish(
-        id: j['id'] as int,
-        userId: j['user_id'] as int?,
-        title: j['title'] as String,
-        price: _num(j['price']),
-        coolOffHours: j['cool_off_hours'] as int,
-        createdAt: _date(j['created_at'])!,
-        readyAt: _date(j['ready_at'])!,
-        decision: j['decision'] == null ? null : WishDecision.values.byName(j['decision'] as String),
-        goalId: j['goal_id'] as int?,
-      );
+    id: j['id'] as int,
+    userId: j['user_id'] as int?,
+    title: j['title'] as String,
+    price: _num(j['price']),
+    coolOffHours: j['cool_off_hours'] as int,
+    createdAt: _date(j['created_at'])!,
+    readyAt: _date(j['ready_at'])!,
+    decision: j['decision'] == null ? null : WishDecision.values.byName(j['decision'] as String),
+    goalId: j['goal_id'] as int?,
+  );
 
   final int id;
   final int? userId;
@@ -511,10 +543,9 @@ class Wish {
 
 class Wishlist {
   Wishlist(this.items, this.savedByRefusals);
-  factory Wishlist.fromJson(Map<String, dynamic> j) => Wishlist(
-        [for (final w in j['items'] as List) Wish.fromJson(w as Map<String, dynamic>)],
-        _num(j['saved_by_refusals']),
-      );
+  factory Wishlist.fromJson(Map<String, dynamic> j) => Wishlist([
+    for (final w in j['items'] as List) Wish.fromJson(w as Map<String, dynamic>),
+  ], _num(j['saved_by_refusals']));
 
   final List<Wish> items;
   final double savedByRefusals;
@@ -525,12 +556,12 @@ class Wishlist {
 class ShoppingItem {
   ShoppingItem({required this.id, required this.title, required this.checked, this.boughtInReceipt, this.priceHint});
   factory ShoppingItem.fromJson(Map<String, dynamic> j) => ShoppingItem(
-        id: j['id'] as int,
-        title: j['title'] as String,
-        checked: j['checked'] as bool,
-        boughtInReceipt: j['bought_in_receipt'] as int?,
-        priceHint: j['price_hint'] as String?,
-      );
+    id: j['id'] as int,
+    title: j['title'] as String,
+    checked: j['checked'] as bool,
+    boughtInReceipt: j['bought_in_receipt'] as int?,
+    priceHint: j['price_hint'] as String?,
+  );
 
   final int id;
   final String title;
@@ -542,11 +573,11 @@ class ShoppingItem {
 class Leftover {
   Leftover({required this.month, required this.amount, this.transferred, this.goalId});
   factory Leftover.fromJson(Map<String, dynamic> j) => Leftover(
-        month: j['month'] as String,
-        amount: _num(j['amount']),
-        transferred: _numOrNull(j['transferred']),
-        goalId: j['goal_id'] as int?,
-      );
+    month: j['month'] as String,
+    amount: _num(j['amount']),
+    transferred: _numOrNull(j['transferred']),
+    goalId: j['goal_id'] as int?,
+  );
 
   final String month;
   final double amount;
@@ -577,14 +608,14 @@ class WeeklyReport {
     required this.tip,
   });
   factory WeeklyReport.fromJson(Map<String, dynamic> j) => WeeklyReport(
-        id: j['id'] as int,
-        title: j['title'] as String,
-        ai: j['ai'] as bool,
-        headline: j['headline'] as String,
-        summary: j['summary'] as String,
-        insights: [for (final i in j['insights'] as List) Insight.fromJson(i as Map<String, dynamic>)],
-        tip: j['tip'] as String,
-      );
+    id: j['id'] as int,
+    title: j['title'] as String,
+    ai: j['ai'] as bool,
+    headline: j['headline'] as String,
+    summary: j['summary'] as String,
+    insights: [for (final i in j['insights'] as List) Insight.fromJson(i as Map<String, dynamic>)],
+    tip: j['tip'] as String,
+  );
 
   final int id;
   final String title; // «23–29 ноября»
@@ -616,29 +647,29 @@ enum MealType { breakfast, lunch, dinner, snack }
 
 extension MealTypeX on MealType {
   String get title => switch (this) {
-        MealType.breakfast => 'Завтрак',
-        MealType.lunch => 'Обед',
-        MealType.dinner => 'Ужин',
-        MealType.snack => 'Перекус',
-      };
+    MealType.breakfast => tr('Завтрак'),
+    MealType.lunch => tr('Обед'),
+    MealType.dinner => tr('Ужин'),
+    MealType.snack => tr('Перекус'),
+  };
 }
 
 extension ActivityX on ActivityLevel {
   String get title => switch (this) {
-        ActivityLevel.sedentary => 'Сидячий образ жизни',
-        ActivityLevel.light => '1–3 тренировки в неделю',
-        ActivityLevel.moderate => '3–5 тренировок',
-        ActivityLevel.active => '6–7 тренировок',
-        ActivityLevel.veryActive => 'Физическая работа + спорт',
-      };
+    ActivityLevel.sedentary => tr('Сидячий образ жизни'),
+    ActivityLevel.light => tr('1–3 тренировки в неделю'),
+    ActivityLevel.moderate => tr('3–5 тренировок'),
+    ActivityLevel.active => tr('6–7 тренировок'),
+    ActivityLevel.veryActive => tr('Физическая работа + спорт'),
+  };
 }
 
 extension WeightGoalX on WeightGoal {
   String get title => switch (this) {
-        WeightGoal.lose => 'Похудеть',
-        WeightGoal.maintain => 'Держать вес',
-        WeightGoal.gain => 'Набрать',
-      };
+    WeightGoal.lose => tr('Похудеть'),
+    WeightGoal.maintain => tr('Держать вес'),
+    WeightGoal.gain => tr('Набрать'),
+  };
 }
 
 class Targets {
@@ -658,20 +689,20 @@ class Targets {
     required this.disclaimer,
   });
   factory Targets.fromJson(Map<String, dynamic> j) => Targets(
-        ready: j['ready'] as bool,
-        missing: [for (final m in j['missing'] as List) m as String],
-        bmi: _numOrNull(j['bmi']),
-        bmiCategory: j['bmi_category'] as String?,
-        tdee: j['tdee'] as int?,
-        goal: WeightGoal.values.byName(j['goal'] as String),
-        kcal: j['kcal'] as int?,
-        protein: j['protein_g'] as int?,
-        fat: j['fat_g'] as int?,
-        carbs: j['carbs_g'] as int?,
-        weeksToTarget: j['weeks_to_target'] as int?,
-        warnings: [for (final w in j['warnings'] as List) w as String],
-        disclaimer: j['disclaimer'] as String,
-      );
+    ready: j['ready'] as bool,
+    missing: [for (final m in j['missing'] as List) m as String],
+    bmi: _numOrNull(j['bmi']),
+    bmiCategory: j['bmi_category'] as String?,
+    tdee: j['tdee'] as int?,
+    goal: WeightGoal.values.byName(j['goal'] as String),
+    kcal: j['kcal'] as int?,
+    protein: j['protein_g'] as int?,
+    fat: j['fat_g'] as int?,
+    carbs: j['carbs_g'] as int?,
+    weeksToTarget: j['weeks_to_target'] as int?,
+    warnings: [for (final w in j['warnings'] as List) w as String],
+    disclaimer: j['disclaimer'] as String,
+  );
 
   final bool ready;
   final List<String> missing;
@@ -698,17 +729,17 @@ class HealthProfile {
     required this.targets,
   });
   factory HealthProfile.fromJson(Map<String, dynamic> j) => HealthProfile(
-        sex: j['sex'] as String?,
-        birthYear: j['birth_year'] as int?,
-        heightCm: _numOrNull(j['height_cm']),
-        activity: ActivityLevel.parse(j['activity'] as String),
-        goal: WeightGoal.values.byName(j['goal'] as String),
-        targetWeightKg: _numOrNull(j['target_weight_kg']),
-        paceKgWeek: _num(j['pace_kg_week']),
-        tipsEnabled: j['tips_enabled'] as bool,
-        weightKg: _numOrNull(j['weight_kg']),
-        targets: Targets.fromJson(j['targets'] as Map<String, dynamic>),
-      );
+    sex: j['sex'] as String?,
+    birthYear: j['birth_year'] as int?,
+    heightCm: _numOrNull(j['height_cm']),
+    activity: ActivityLevel.parse(j['activity'] as String),
+    goal: WeightGoal.values.byName(j['goal'] as String),
+    targetWeightKg: _numOrNull(j['target_weight_kg']),
+    paceKgWeek: _num(j['pace_kg_week']),
+    tipsEnabled: j['tips_enabled'] as bool,
+    weightKg: _numOrNull(j['weight_kg']),
+    targets: Targets.fromJson(j['targets'] as Map<String, dynamic>),
+  );
 
   final String? sex; // male | female
   final int? birthYear;
@@ -734,15 +765,15 @@ class FoodEntry {
     required this.carbs,
   });
   factory FoodEntry.fromJson(Map<String, dynamic> j) => FoodEntry(
-        id: j['id'] as int,
-        meal: MealType.values.byName(j['meal'] as String),
-        title: j['title'] as String,
-        grams: _numOrNull(j['grams']),
-        kcal: _num(j['kcal']),
-        protein: _num(j['protein_g']),
-        fat: _num(j['fat_g']),
-        carbs: _num(j['carbs_g']),
-      );
+    id: j['id'] as int,
+    meal: MealType.values.byName(j['meal'] as String),
+    title: j['title'] as String,
+    grams: _numOrNull(j['grams']),
+    kcal: _num(j['kcal']),
+    protein: _num(j['protein_g']),
+    fat: _num(j['fat_g']),
+    carbs: _num(j['carbs_g']),
+  );
 
   final int id;
   final MealType meal;
@@ -762,14 +793,14 @@ class DiaryDay {
     required this.targets,
   });
   factory DiaryDay.fromJson(Map<String, dynamic> j) => DiaryDay(
-        day: _day(j['day'])!,
-        entries: [for (final e in j['entries'] as List) FoodEntry.fromJson(e as Map<String, dynamic>)],
-        kcal: _num(j['kcal']),
-        protein: _num(j['protein_g']),
-        fat: _num(j['fat_g']),
-        carbs: _num(j['carbs_g']),
-        targets: Targets.fromJson(j['targets'] as Map<String, dynamic>),
-      );
+    day: _day(j['day'])!,
+    entries: [for (final e in j['entries'] as List) FoodEntry.fromJson(e as Map<String, dynamic>)],
+    kcal: _num(j['kcal']),
+    protein: _num(j['protein_g']),
+    fat: _num(j['fat_g']),
+    carbs: _num(j['carbs_g']),
+    targets: Targets.fromJson(j['targets'] as Map<String, dynamic>),
+  );
 
   final DateTime day;
   final List<FoodEntry> entries;
@@ -778,31 +809,44 @@ class DiaryDay {
 }
 
 class EstimatedFood {
-  EstimatedFood({required this.title, required this.grams, required this.kcal, this.protein = 0, this.fat = 0, this.carbs = 0});
+  EstimatedFood({
+    required this.title,
+    required this.grams,
+    required this.kcal,
+    this.protein = 0,
+    this.fat = 0,
+    this.carbs = 0,
+  });
   factory EstimatedFood.fromJson(Map<String, dynamic> j) => EstimatedFood(
-        title: j['title'] as String,
-        grams: _num(j['grams']),
-        kcal: _num(j['kcal']),
-        protein: _num(j['protein_g']),
-        fat: _num(j['fat_g']),
-        carbs: _num(j['carbs_g']),
-      );
+    title: j['title'] as String,
+    grams: _num(j['grams']),
+    kcal: _num(j['kcal']),
+    protein: _num(j['protein_g']),
+    fat: _num(j['fat_g']),
+    carbs: _num(j['carbs_g']),
+  );
 
   final String title;
   final double grams, kcal, protein, fat, carbs;
 
-  Map<String, dynamic> toJson() =>
-      {'title': title, 'grams': grams, 'kcal': kcal, 'protein_g': protein, 'fat_g': fat, 'carbs_g': carbs};
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'grams': grams,
+    'kcal': kcal,
+    'protein_g': protein,
+    'fat_g': fat,
+    'carbs_g': carbs,
+  };
 }
 
 class FoodEstimate {
   FoodEstimate({required this.isFood, required this.items, required this.confidence, this.note});
   factory FoodEstimate.fromJson(Map<String, dynamic> j) => FoodEstimate(
-        isFood: j['is_food'] as bool,
-        items: [for (final i in j['items'] as List) EstimatedFood.fromJson(i as Map<String, dynamic>)],
-        confidence: j['confidence'] as String,
-        note: j['note'] as String?,
-      );
+    isFood: j['is_food'] as bool,
+    items: [for (final i in j['items'] as List) EstimatedFood.fromJson(i as Map<String, dynamic>)],
+    confidence: j['confidence'] as String,
+    note: j['note'] as String?,
+  );
 
   final bool isFood;
   final List<EstimatedFood> items;
@@ -813,12 +857,12 @@ class FoodEstimate {
 class PantryItem {
   PantryItem({required this.productId, required this.name, this.kcal100, this.netWeightG, required this.boughtAt});
   factory PantryItem.fromJson(Map<String, dynamic> j) => PantryItem(
-        productId: j['product_id'] as int,
-        name: j['name'] as String,
-        kcal100: _numOrNull(j['kcal_100g']),
-        netWeightG: _numOrNull(j['net_weight_g']),
-        boughtAt: _date(j['bought_at'])!,
-      );
+    productId: j['product_id'] as int,
+    name: j['name'] as String,
+    kcal100: _numOrNull(j['kcal_100g']),
+    netWeightG: _numOrNull(j['net_weight_g']),
+    boughtAt: _date(j['bought_at'])!,
+  );
 
   final int productId;
   final String name;
@@ -867,10 +911,10 @@ class Recipe {
 class Recipes {
   Recipes({required this.ready, required this.recipes, required this.pantrySize});
   factory Recipes.fromJson(Map<String, dynamic> j) => Recipes(
-        ready: j['day'] != null,
-        recipes: [for (final r in j['recipes'] as List) Recipe.fromJson(r as Map<String, dynamic>)],
-        pantrySize: j['pantry_size'] as int,
-      );
+    ready: j['day'] != null,
+    recipes: [for (final r in j['recipes'] as List) Recipe.fromJson(r as Map<String, dynamic>)],
+    pantrySize: j['pantry_size'] as int,
+  );
 
   final bool ready;
   final List<Recipe> recipes;
@@ -898,14 +942,14 @@ class StoreOffer {
     this.distanceKm,
   });
   factory StoreOffer.fromJson(Map<String, dynamic> j) => StoreOffer(
-        storeId: j['store_id'] as int,
-        storeName: j['store_name'] as String,
-        address: j['address'] as String?,
-        price: _num(j['price']),
-        lastSeen: _date(j['last_seen'])!,
-        mine: j['source'] == 'mine',
-        distanceKm: _numOrNull(j['distance_km']),
-      );
+    storeId: j['store_id'] as int,
+    storeName: j['store_name'] as String,
+    address: j['address'] as String?,
+    price: _num(j['price']),
+    lastSeen: _date(j['last_seen'])!,
+    mine: j['source'] == 'mine',
+    distanceKm: _numOrNull(j['distance_km']),
+  );
 
   final int storeId;
   final String storeName;
@@ -929,11 +973,11 @@ class PricePoint {
 class ProductPrices {
   ProductPrices({required this.product, required this.history, required this.stores, required this.minHouseholds});
   factory ProductPrices.fromJson(Map<String, dynamic> j) => ProductPrices(
-        product: Product.fromJson(j['product'] as Map<String, dynamic>),
-        history: [for (final p in j['my_history'] as List) PricePoint.fromJson(p as Map<String, dynamic>)],
-        stores: [for (final s in j['stores'] as List) StoreOffer.fromJson(s as Map<String, dynamic>)],
-        minHouseholds: j['community_min_households'] as int,
-      );
+    product: Product.fromJson(j['product'] as Map<String, dynamic>),
+    history: [for (final p in j['my_history'] as List) PricePoint.fromJson(p as Map<String, dynamic>)],
+    stores: [for (final s in j['stores'] as List) StoreOffer.fromJson(s as Map<String, dynamic>)],
+    minHouseholds: j['community_min_households'] as int,
+  );
 
   final Product product;
   final List<PricePoint> history;
@@ -952,14 +996,14 @@ class Saving {
     required this.monthlySaving,
   });
   factory Saving.fromJson(Map<String, dynamic> j) => Saving(
-        productId: j['product_id'] as int,
-        productName: j['product_name'] as String,
-        unit: j['unit'] as String,
-        paidAvg: _num(j['paid_avg']),
-        best: StoreOffer.fromJson(j['best'] as Map<String, dynamic>),
-        diffPct: _num(j['diff_pct']),
-        monthlySaving: _num(j['monthly_saving']),
-      );
+    productId: j['product_id'] as int,
+    productName: j['product_name'] as String,
+    unit: j['unit'] as String,
+    paidAvg: _num(j['paid_avg']),
+    best: StoreOffer.fromJson(j['best'] as Map<String, dynamic>),
+    diffPct: _num(j['diff_pct']),
+    monthlySaving: _num(j['monthly_saving']),
+  );
 
   final int productId;
   final String productName;
@@ -972,10 +1016,9 @@ class Saving {
 
 class Savings {
   Savings(this.totalMonthly, this.items);
-  factory Savings.fromJson(Map<String, dynamic> j) => Savings(
-        _num(j['total_monthly']),
-        [for (final s in j['items'] as List) Saving.fromJson(s as Map<String, dynamic>)],
-      );
+  factory Savings.fromJson(Map<String, dynamic> j) => Savings(_num(j['total_monthly']), [
+    for (final s in j['items'] as List) Saving.fromJson(s as Map<String, dynamic>),
+  ]);
 
   final double totalMonthly;
   final List<Saving> items;

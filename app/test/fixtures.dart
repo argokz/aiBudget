@@ -89,6 +89,14 @@ class FakeApi extends ApiClient {
   @override
   Future<User> me() async => User(id: 10, email: 'a@b.kz', name: 'Айгерим');
 
+  final languages = <String>[];
+
+  @override
+  Future<User> updateMe({String? name, String? language}) async {
+    if (language != null) languages.add(language);
+    return User(id: 10, email: 'a@b.kz', name: name ?? 'Айгерим', language: language ?? 'ru');
+  }
+
   @override
   Future<List<Household>> households() async => [Household.fromJson(householdJson())];
 
@@ -102,9 +110,9 @@ class FakeApi extends ApiClient {
 
   @override
   Future<List<Category>> categories() async => [
-        Category(id: 1, slug: 'food', name: 'Продукты', isFood: true),
-        Category(id: 2, slug: 'food.dairy', parentId: 1, name: 'Молочные продукты и яйца', isFood: true),
-        Category(id: 14, slug: 'food.sweets', parentId: 1, name: 'Сладости и десерты', isFood: true),
+        Category(id: 1, slug: 'food', nameRu: 'Продукты', isFood: true),
+        Category(id: 2, slug: 'food.dairy', parentId: 1, nameRu: 'Молочные продукты и яйца', isFood: true),
+        Category(id: 14, slug: 'food.sweets', parentId: 1, nameRu: 'Сладости и десерты', isFood: true),
       ];
 
   @override
@@ -119,8 +127,8 @@ class FakeApi extends ApiClient {
         'month': '2026-12',
         'budgets': [
           budgetJson(1, 'Все расходы', null, limit: '300000', spent: '120000', level: 'ok', percent: 40),
-          budgetJson(2, 'Продукты', 1, limit: '80000', spent: '70000', level: 'warning', percent: 87.5, forecastOver: true),
-          budgetJson(3, 'Кафе, рестораны, доставка', 20, limit: '20000', spent: '26000', level: 'over', percent: 130),
+          budgetJson(2, 'Продукты', 1, limit: '80000', spent: '70000', level: 'warning', percent: 87.5, forecastOver: true, slug: 'food'),
+          budgetJson(3, 'Кафе, рестораны, доставка', 20, limit: '20000', spent: '26000', level: 'over', percent: 130, slug: 'cafe'),
         ],
       });
 
@@ -328,11 +336,11 @@ class MemoryTokenStorage implements TokenStorage {
 
 Map<String, dynamic> budgetJson(int id, String name, int? categoryId,
         {required String limit, required String spent, required String level, required double percent,
-        bool forecastOver = false}) =>
+        bool forecastOver = false, String? slug}) =>
     {
       'id': id,
       'category_id': categoryId,
-      'category_slug': null,
+      'category_slug': slug,
       'category_name': name,
       'limit': limit,
       'spent': spent,

@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.db import SessionLocal
+from app.i18n import t
 from app.models import Household, HouseholdMember, ReceiptStatus, User
 from app.services.budgets import check_budget_alerts
 from app.services.notify import send_telegram
@@ -35,7 +36,7 @@ async def _budget_alerts(session, receipt) -> None:
         )
     ).all()
     for user in members:
-        await send_telegram(user.tg_id, f"«{household.name}»\n" + "\n".join(messages))
+        await send_telegram(user.tg_id, f"«{household.name}»\n" + "\n".join(m.text(user.language) for m in messages))
 
 
 async def run_and_notify(receipt_id: int, notify: bool = True) -> None:
@@ -60,8 +61,8 @@ async def run_and_notify(receipt_id: int, notify: bool = True) -> None:
                 user.tg_id,
                 text,
                 reply_markup={"inline_keyboard": [[
-                    {"text": "Позиции", "callback_data": f"items:{receipt.id}"},
-                    {"text": "Удалить", "callback_data": f"del:{receipt.id}"},
+                    {"text": t(user.language, "Позиции"), "callback_data": f"items:{receipt.id}"},
+                    {"text": t(user.language, "Удалить"), "callback_data": f"del:{receipt.id}"},
                 ]]},
             )
 

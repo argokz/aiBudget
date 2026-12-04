@@ -11,6 +11,7 @@ import '../design/components.dart';
 import '../design/tokens.dart';
 import '../widgets.dart';
 import 'add_receipt.dart';
+import '../../l10n/l10n.dart';
 
 class ReceiptsScreen extends ConsumerStatefulWidget {
   const ReceiptsScreen({super.key});
@@ -46,7 +47,7 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
     ref.listen(receiptsProvider, (_, next) => next.whenData(_schedulePoll));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Чеки')),
+      appBar: AppBar(title: Text(tr('Чеки'))),
       body: AsyncSwitcher(
         value: receipts,
         onRetry: () => ref.invalidate(receiptsProvider),
@@ -67,22 +68,25 @@ class _EmptyReceipts extends ConsumerWidget {
   const _EmptyReceipts();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListView(children: [
-        const SizedBox(height: 60),
-        const EmptyView(
-          icon: Icons.receipt_long,
-          title: 'Чеков пока нет',
-          subtitle: 'Сфотографируйте чек или отсканируйте QR-код — разберём покупки по категориям '
-              'и посчитаем расходы.',
+  Widget build(BuildContext context, WidgetRef ref) => ListView(
+    children: [
+      const SizedBox(height: 60),
+      EmptyView(
+        icon: Icons.receipt_long,
+        title: tr('Чеков пока нет'),
+        subtitle: tr(
+          'Сфотографируйте чек или отсканируйте QR-код — разберём покупки по категориям и посчитаем расходы.',
         ),
-        Center(
-          child: FilledButton.icon(
-            onPressed: () => showAddReceiptSheet(context, ref),
-            icon: const Icon(Icons.document_scanner_outlined),
-            label: const Text('Добавить чек'),
-          ),
+      ),
+      Center(
+        child: FilledButton.icon(
+          onPressed: () => showAddReceiptSheet(context, ref),
+          icon: const Icon(Icons.document_scanner_outlined),
+          label: Text(tr('Добавить чек')),
         ),
-      ]);
+      ),
+    ],
+  );
 }
 
 /// Лента, сгруппированная по дням: заголовок дня + карточка со строками. Строится лениво.
@@ -105,23 +109,27 @@ class ReceiptGroups extends StatelessWidget {
         final (day, items) = groups[i];
         final total = items.fold<double>(0, (s, r) => s + (r.total ?? 0));
         final currency = items.first.currency;
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.l, Gap.xs, Gap.s),
-            child: Row(children: [
-              Expanded(child: Text(dayTitle(day), style: Theme.of(context).textTheme.labelLarge)),
-              MoneyText(total, currency, style: Theme.of(context).textTheme.labelLarge),
-            ]),
-          ),
-          Card(
-            child: Column(children: [
-              for (final (j, r) in items.indexed) ...[
-                if (j > 0) const Divider(indent: 68),
-                ReceiptTile(r),
-              ],
-            ]),
-          ),
-        ]);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.l, Gap.xs, Gap.s),
+              child: Row(
+                children: [
+                  Expanded(child: Text(dayTitle(day), style: Theme.of(context).textTheme.labelLarge)),
+                  MoneyText(total, currency, style: Theme.of(context).textTheme.labelLarge),
+                ],
+              ),
+            ),
+            Card(
+              child: Column(
+                children: [
+                  for (final (j, r) in items.indexed) ...[if (j > 0) const Divider(indent: 68), ReceiptTile(r)],
+                ],
+              ),
+            ),
+          ],
+        );
       },
     );
   }
@@ -146,19 +154,26 @@ class ReceiptTile extends StatelessWidget {
               child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2)),
             )
           : r.status == ReceiptStatus.failed
-              ? Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(13)),
-                  child: Icon(Icons.error_outline, color: scheme.onErrorContainer),
-                )
-              : StoreAvatar(r.store?.title),
-      title: Text(r.store?.title ?? (processing ? 'Распознаём чек…' : 'Чек №${r.id}'),
-          maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Wrap(spacing: Gap.s, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        Text(showDate ? dateTime(r.date) : hm, style: text.bodySmall),
-        if (r.status != ReceiptStatus.done) StatusChip(r.status),
-      ]),
+          ? Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(13)),
+              child: Icon(Icons.error_outline, color: scheme.onErrorContainer),
+            )
+          : StoreAvatar(r.store?.title),
+      title: Text(
+        r.store?.title ?? (processing ? tr('Распознаём чек…') : tr('Чек №{0}', [r.id])),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Wrap(
+        spacing: Gap.s,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(showDate ? dateTime(r.date) : hm, style: text.bodySmall),
+          if (r.status != ReceiptStatus.done) StatusChip(r.status),
+        ],
+      ),
       trailing: MoneyText(r.total, r.currency, style: text.titleMedium),
       onTap: () => context.go('/receipts/${r.id}'),
     );

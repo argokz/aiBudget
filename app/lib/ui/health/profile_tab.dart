@@ -10,6 +10,7 @@ import '../../state/data.dart';
 import '../money/dialogs.dart';
 import '../widgets.dart';
 import '../design/components.dart';
+import '../../l10n/l10n.dart';
 
 /// Профиль для расчёта нормы: пол, возраст, рост, вес, активность, цель. Данные видит только владелец.
 class ProfileTab extends ConsumerWidget {
@@ -22,13 +23,16 @@ class ProfileTab extends ConsumerWidget {
       skipLoadingOnRefresh: true,
       loading: () => const ListSkeleton(header: false),
       error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(healthProfileProvider)),
-      data: (p) => ListView(padding: const EdgeInsets.all(16), children: [
-        TargetsCard(targets: p.targets),
-        const SizedBox(height: 16),
-        const _WeightChart(),
-        const SizedBox(height: 16),
-        _ProfileForm(key: ValueKey(p.hashCode), profile: p),
-      ]),
+      data: (p) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TargetsCard(targets: p.targets),
+          const SizedBox(height: 16),
+          const _WeightChart(),
+          const SizedBox(height: 16),
+          _ProfileForm(key: ValueKey(p.hashCode), profile: p),
+        ],
+      ),
     );
   }
 }
@@ -45,30 +49,36 @@ class TargetsCard extends StatelessWidget {
       color: Theme.of(context).colorScheme.primaryContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (!t.ready) ...[
-            Text('Норма калорий', style: text.titleMedium),
-            const SizedBox(height: 4),
-            Text('Чтобы посчитать, заполните: ${t.missing.join(', ')}.'),
-          ] else ...[
-            Text('${t.kcal} ккал в день', style: text.headlineSmall),
-            Text('${t.goal.title} · Б ${t.protein} · Ж ${t.fat} · У ${t.carbs} г'),
-            const SizedBox(height: 4),
-            Text('ИМТ ${t.bmi} — ${t.bmiCategory} · расход ~${t.tdee} ккал', style: text.bodySmall),
-            if (t.weeksToTarget != null)
-              Text('До цели примерно ${t.weeksToTarget} нед. в безопасном темпе', style: text.bodySmall),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!t.ready) ...[
+              Text(tr('Норма калорий'), style: text.titleMedium),
+              const SizedBox(height: 4),
+              Text(tr('Чтобы посчитать, заполните: {0}.', [t.missing.map(tr).join(', ')])),
+            ] else ...[
+              Text(tr('{0} ккал в день', [t.kcal]), style: text.headlineSmall),
+              Text(tr('{0} · Б {1} · Ж {2} · У {3} г', [t.goal.title, t.protein, t.fat, t.carbs])),
+              const SizedBox(height: 4),
+              Text(tr('ИМТ {0} — {1} · расход ~{2} ккал', [t.bmi, tr(t.bmiCategory ?? ''), t.tdee]), style: text.bodySmall),
+              if (t.weeksToTarget != null)
+                Text(tr('До цели примерно {0} нед. в безопасном темпе', [t.weeksToTarget]), style: text.bodySmall),
+            ],
+            for (final w in t.warnings) ...[
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.info_outline, size: 16),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(w, style: text.bodySmall)),
+                ],
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(t.disclaimer, style: text.labelSmall),
           ],
-          for (final w in t.warnings) ...[
-            const SizedBox(height: 6),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.info_outline, size: 16),
-              const SizedBox(width: 6),
-              Expanded(child: Text(w, style: text.bodySmall)),
-            ]),
-          ],
-          const SizedBox(height: 8),
-          Text(t.disclaimer, style: text.labelSmall),
-        ]),
+        ),
       ),
     );
   }
@@ -84,67 +94,88 @@ class _WeightChart extends ConsumerWidget {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('Вес', style: Theme.of(context).textTheme.titleMedium)),
-            if (history.isNotEmpty)
-              Text('${history.last.weight.toStringAsFixed(1)} кг', style: Theme.of(context).textTheme.titleMedium),
-            IconButton(
-              tooltip: 'Записать вес',
-              icon: const Icon(Icons.add),
-              onPressed: () async {
-                final kg = await askAmount(context,
-                    title: 'Вес сегодня', action: 'Записать', label: 'Вес', unit: 'кг');
-                if (kg == null) return;
-                try {
-                  await ref.read(apiProvider).addWeight(kg);
-                  ref.invalidate(weightHistoryProvider);
-                  ref.invalidate(healthProfileProvider);
-                  ref.invalidate(diaryProvider);
-                } catch (e) {
-                  if (context.mounted) showError(context, e);
-                }
-              },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(tr('Вес'), style: Theme.of(context).textTheme.titleMedium)),
+                if (history.isNotEmpty)
+                  Text(
+                    tr('{0} кг', [history.last.weight.toStringAsFixed(1)]),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                IconButton(
+                  tooltip: tr('Записать вес'),
+                  icon: const Icon(Icons.add),
+                  onPressed: () async {
+                    final kg = await askAmount(
+                      context,
+                      title: tr('Вес сегодня'),
+                      action: tr('Записать'),
+                      label: tr('Вес'),
+                      unit: tr('кг'),
+                    );
+                    if (kg == null) return;
+                    try {
+                      await ref.read(apiProvider).addWeight(kg);
+                      ref.invalidate(weightHistoryProvider);
+                      ref.invalidate(healthProfileProvider);
+                      ref.invalidate(diaryProvider);
+                    } catch (e) {
+                      if (context.mounted) showError(context, e);
+                    }
+                  },
+                ),
+              ],
             ),
-          ]),
-          if (history.length >= 2)
-            SizedBox(
-              height: 140,
-              child: LineChart(LineChartData(
-                gridData: const FlGridData(show: false),
-                borderData: FlBorderData(show: false),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(),
-                  rightTitles: const AxisTitles(),
-                  leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 36)),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      interval: (history.length / 4).ceilToDouble(),
-                      getTitlesWidget: (v, meta) {
-                        final i = v.toInt();
-                        if (i < 0 || i >= history.length) return const SizedBox.shrink();
-                        return SideTitleWidget(
-                          meta: meta,
-                          child: Text(DateFormat('d.MM').format(history[i].day), style: const TextStyle(fontSize: 10)),
-                        );
-                      },
+            if (history.length >= 2)
+              SizedBox(
+                height: 140,
+                child: LineChart(
+                  LineChartData(
+                    gridData: const FlGridData(show: false),
+                    borderData: FlBorderData(show: false),
+                    titlesData: FlTitlesData(
+                      topTitles: const AxisTitles(),
+                      rightTitles: const AxisTitles(),
+                      leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 36)),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          interval: (history.length / 4).ceilToDouble(),
+                          getTitlesWidget: (v, meta) {
+                            final i = v.toInt();
+                            if (i < 0 || i >= history.length) return const SizedBox.shrink();
+                            return SideTitleWidget(
+                              meta: meta,
+                              child: Text(
+                                DateFormat('d.MM').format(history[i].day),
+                                style: const TextStyle(fontSize: 10),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                     ),
+                    lineBarsData: [
+                      LineChartBarData(
+                        spots: [for (final (i, w) in history.indexed) FlSpot(i.toDouble(), w.weight)],
+                        color: color,
+                        barWidth: 3,
+                        dotData: const FlDotData(show: true),
+                      ),
+                    ],
                   ),
                 ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: [for (final (i, w) in history.indexed) FlSpot(i.toDouble(), w.weight)],
-                    color: color,
-                    barWidth: 3,
-                    dotData: const FlDotData(show: true),
-                  ),
-                ],
-              )),
-            )
-          else
-            Text('Записывайте вес раз в неделю — здесь появится график.', style: Theme.of(context).textTheme.bodySmall),
-        ]),
+              )
+            else
+              Text(
+                tr('Записывайте вес раз в неделю — здесь появится график.'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -197,7 +228,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
       ref.invalidate(healthProfileProvider);
       ref.invalidate(weightHistoryProvider);
       ref.invalidate(diaryProvider);
-      if (mounted) showError(context, 'Профиль сохранён');
+      if (mounted) showError(context, tr('Профиль сохранён'));
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -208,7 +239,7 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
   String? _range(String? v, num min, num max, String what) {
     if (v == null || v.trim().isEmpty) return null;
     final n = parseAmount(v);
-    return n == null || n < min || n > max ? 'Проверьте $what' : null;
+    return n == null || n < min || n > max ? tr('Проверьте {0}', [what]) : null;
   }
 
   @override
@@ -216,98 +247,103 @@ class _ProfileFormState extends ConsumerState<_ProfileForm> {
     final numbers = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     return Form(
       key: _form,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Профиль', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text('Видите только вы — семья эти данные не видит.', style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 12),
-        SegmentedButton<String>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: 'female', label: Text('Женщина')),
-            ButtonSegment(value: 'male', label: Text('Мужчина')),
-          ],
-          emptySelectionAllowed: true,
-          selected: {?_sex},
-          onSelectionChanged: (s) => setState(() => _sex = s.firstOrNull),
-        ),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: TextFormField(
-              controller: _birthYear,
-              decoration: const InputDecoration(labelText: 'Год рождения'),
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              validator: (v) => _range(v, 1920, DateTime.now().year - 5, 'год'),
-            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Профиль'), style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(tr('Видите только вы — семья эти данные не видит.'), style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 12),
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: 'female', label: Text(tr('Женщина'))),
+              ButtonSegment(value: 'male', label: Text(tr('Мужчина'))),
+            ],
+            emptySelectionAllowed: true,
+            selected: {?_sex},
+            onSelectionChanged: (s) => setState(() => _sex = s.firstOrNull),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextFormField(
-              controller: _height,
-              decoration: const InputDecoration(labelText: 'Рост', suffixText: 'см'),
-              keyboardType: TextInputType.number,
-              inputFormatters: numbers,
-              validator: (v) => _range(v, 90, 250, 'рост'),
-            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _birthYear,
+                  decoration: InputDecoration(labelText: tr('Год рождения')),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (v) => _range(v, 1920, DateTime.now().year - 5, tr('год')),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _height,
+                  decoration: InputDecoration(labelText: tr('Рост'), suffixText: tr('см')),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: numbers,
+                  validator: (v) => _range(v, 90, 250, tr('рост')),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _weight,
+                  decoration: InputDecoration(labelText: tr('Вес'), suffixText: tr('кг')),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: numbers,
+                  validator: (v) => _range(v, 25, 300, tr('вес')),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextFormField(
-              controller: _weight,
-              decoration: const InputDecoration(labelText: 'Вес', suffixText: 'кг'),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<ActivityLevel>(
+            initialValue: _activity,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: tr('Активность')),
+            items: [for (final a in ActivityLevel.values) DropdownMenuItem(value: a, child: Text(a.title))],
+            onChanged: (v) => setState(() => _activity = v ?? _activity),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<WeightGoal>(
+            showSelectedIcon: false,
+            segments: [for (final g in WeightGoal.values) ButtonSegment(value: g, label: Text(g.title))],
+            selected: {_goal},
+            onSelectionChanged: (s) => setState(() => _goal = s.first),
+          ),
+          if (_goal != WeightGoal.maintain) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _target,
+              decoration: InputDecoration(labelText: tr('Целевой вес'), suffixText: tr('кг')),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: numbers,
-              validator: (v) => _range(v, 25, 300, 'вес'),
+              validator: (v) => _range(v, 25, 300, tr('целевой вес')),
             ),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<ActivityLevel>(
-          initialValue: _activity,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Активность'),
-          items: [for (final a in ActivityLevel.values) DropdownMenuItem(value: a, child: Text(a.title))],
-          onChanged: (v) => setState(() => _activity = v ?? _activity),
-        ),
-        const SizedBox(height: 12),
-        SegmentedButton<WeightGoal>(
-          showSelectedIcon: false,
-          segments: [for (final g in WeightGoal.values) ButtonSegment(value: g, label: Text(g.title))],
-          selected: {_goal},
-          onSelectionChanged: (s) => setState(() => _goal = s.first),
-        ),
-        if (_goal != WeightGoal.maintain) ...[
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _target,
-            decoration: const InputDecoration(labelText: 'Целевой вес', suffixText: 'кг'),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: numbers,
-            validator: (v) => _range(v, 25, 300, 'целевой вес'),
+            const SizedBox(height: 8),
+            Text(tr('Темп: {0} кг в неделю', [_pace.toStringAsFixed(2)])),
+            Slider(
+              value: _pace,
+              min: 0.25,
+              max: _goal == WeightGoal.gain ? 0.5 : 1.0,
+              divisions: _goal == WeightGoal.gain ? 1 : 3,
+              label: tr('{0} кг', [_pace.toStringAsFixed(2)]),
+              onChanged: (v) => setState(() => _pace = v),
+            ),
+          ],
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Советы «чем заменить»')),
+            subtitle: Text(tr('Мягкие подсказки к чекам со сладким, снеками, газировкой')),
+            value: _tips,
+            onChanged: (v) => setState(() => _tips = v),
           ),
           const SizedBox(height: 8),
-          Text('Темп: ${_pace.toStringAsFixed(2)} кг в неделю'),
-          Slider(
-            value: _pace,
-            min: 0.25,
-            max: _goal == WeightGoal.gain ? 0.5 : 1.0,
-            divisions: _goal == WeightGoal.gain ? 1 : 3,
-            label: '${_pace.toStringAsFixed(2)} кг',
-            onChanged: (v) => setState(() => _pace = v),
-          ),
+          FilledButton(onPressed: _busy ? null : _save, child: Text(tr('Сохранить'))),
         ],
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Советы «чем заменить»'),
-          subtitle: const Text('Мягкие подсказки к чекам со сладким, снеками, газировкой'),
-          value: _tips,
-          onChanged: (v) => setState(() => _tips = v),
-        ),
-        const SizedBox(height: 8),
-        FilledButton(onPressed: _busy ? null : _save, child: const Text('Сохранить')),
-      ]),
+      ),
     );
   }
 }

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../l10n/l10n.dart';
+
 /// Полноэкранный сканер QR. Возвращает текст первого найденного кода.
 class QrScanScreen extends StatefulWidget {
   const QrScanScreen({super.key});
@@ -32,49 +34,49 @@ class _QrScanScreenState extends State<QrScanScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('QR-код чека'),
+        title: Text(tr('QR-код чека')),
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        actions: [
-          IconButton(icon: const Icon(Icons.flash_on), onPressed: _controller.toggleTorch),
-        ],
+        actions: [IconButton(icon: const Icon(Icons.flash_on), onPressed: _controller.toggleTorch)],
       ),
-      body: Stack(children: [
-        MobileScanner(
-          controller: _controller,
-          onDetect: _onDetect,
-          errorBuilder: (context, error) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'Камера недоступна: ${error.errorDetails?.message ?? error.errorCode.name}',
-                style: const TextStyle(color: Colors.white),
-                textAlign: TextAlign.center,
+      body: Stack(
+        children: [
+          MobileScanner(
+            controller: _controller,
+            onDetect: _onDetect,
+            errorBuilder: (context, error) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  tr('Камера недоступна: {0}', [error.errorDetails?.message ?? error.errorCode.name]),
+                  style: const TextStyle(color: Colors.white),
+                  textAlign: TextAlign.center,
+                ),
               ),
             ),
           ),
-        ),
-        Center(
-          child: Container(
-            width: 240,
-            height: 240,
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.white70, width: 3),
-              borderRadius: BorderRadius.circular(16),
+          Center(
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.white70, width: 3),
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
           ),
-        ),
-        const Positioned(
-          left: 24,
-          right: 24,
-          bottom: 48,
-          child: Text(
-            'Наведите камеру на QR-код внизу чека',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white, fontSize: 16),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 48,
+            child: Text(
+              tr('Наведите камеру на QR-код внизу чека'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontSize: 16),
+            ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }

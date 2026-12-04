@@ -18,6 +18,7 @@ import 'ui/receipts/qr_scan_screen.dart';
 import 'ui/receipts/receipt_detail_screen.dart';
 import 'ui/receipts/receipts_screen.dart';
 import 'ui/widgets.dart';
+import 'l10n/l10n.dart';
 
 const homePath = '/home';
 
@@ -59,30 +60,37 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _Shell(shell: shell),
         branches: [
-          StatefulShellBranch(routes: [GoRoute(path: homePath, builder: (context, _) => const HomeScreen())]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/receipts',
-              builder: (context, _) => const ReceiptsScreen(),
-              routes: [
-                GoRoute(
-                  path: ':id',
-                  builder: (context, state) =>
-                      ReceiptDetailScreen(receiptId: int.parse(state.pathParameters['id']!)),
-                ),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/money',
-              builder: (context, state) {
-                final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
-                return MoneyScreen(key: ValueKey('money-$tab'), initialTab: tab);
-              },
-            ),
-          ]),
-          StatefulShellBranch(routes: [GoRoute(path: '/health', builder: (context, _) => const HealthScreen())]),
+          StatefulShellBranch(
+            routes: [GoRoute(path: homePath, builder: (context, _) => const HomeScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/receipts',
+                builder: (context, _) => const ReceiptsScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) => ReceiptDetailScreen(receiptId: int.parse(state.pathParameters['id']!)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/money',
+                builder: (context, state) {
+                  final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
+                  return MoneyScreen(key: ValueKey('money-$tab'), initialTab: tab);
+                },
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/health', builder: (context, _) => const HealthScreen())],
+          ),
         ],
       ),
     ],
@@ -101,7 +109,12 @@ class _Shell extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final branch = shell.currentIndex;
     return Scaffold(
-      body: Column(children: [const OfflineBanner(), Expanded(child: shell)]),
+      body: Column(
+        children: [
+          const OfflineBanner(),
+          Expanded(child: shell),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         height: 68,
         backgroundColor: Theme.of(context).cardTheme.color,
@@ -118,9 +131,12 @@ class _Shell extends ConsumerWidget {
           shell.goBranch(target, initialLocation: target == branch);
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Главная'),
-          const NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Чеки'),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: tr('Главная')),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: tr('Чеки'),
+          ),
           NavigationDestination(
             icon: Container(
               width: 52,
@@ -128,12 +144,19 @@ class _Shell extends ConsumerWidget {
               decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(16)),
               child: Icon(Icons.document_scanner_outlined, color: scheme.onPrimary),
             ),
-            label: 'Скан',
-            tooltip: 'Добавить чек',
+            label: tr('Скан'),
+            tooltip: tr('Добавить чек'),
           ),
-          const NavigationDestination(icon: Icon(Icons.savings_outlined), selectedIcon: Icon(Icons.savings), label: 'Деньги'),
-          const NavigationDestination(
-              icon: Icon(Icons.favorite_outline), selectedIcon: Icon(Icons.favorite), label: 'Здоровье'),
+          NavigationDestination(
+            icon: Icon(Icons.savings_outlined),
+            selectedIcon: Icon(Icons.savings),
+            label: tr('Деньги'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.favorite_outline),
+            selectedIcon: Icon(Icons.favorite),
+            label: tr('Здоровье'),
+          ),
         ],
       ),
     );
@@ -147,9 +170,7 @@ class _Splash extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
     return Scaffold(
-      body: auth.hasError
-          ? ErrorView(auth.error!, onRetry: () => ref.invalidate(authProvider))
-          : const ListSkeleton(),
+      body: auth.hasError ? ErrorView(auth.error!, onRetry: () => ref.invalidate(authProvider)) : const ListSkeleton(),
     );
   }
 }

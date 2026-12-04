@@ -9,6 +9,7 @@ import '../../state/data.dart';
 import '../money/dialogs.dart';
 import '../widgets.dart';
 import '../design/components.dart';
+import '../../l10n/l10n.dart';
 
 /// Дневник питания за день: калории против нормы, БЖУ, записи по приёмам пищи.
 class TodayTab extends ConsumerWidget {
@@ -22,7 +23,7 @@ class TodayTab extends ConsumerWidget {
         heroTag: 'food',
         onPressed: () => showAddFoodSheet(context, ref),
         icon: const Icon(Icons.restaurant),
-        label: const Text('Записать'),
+        label: Text(tr('Записать')),
       ),
       body: diary.when(
         skipLoadingOnRefresh: true,
@@ -30,20 +31,24 @@ class TodayTab extends ConsumerWidget {
         error: (e, _) => ErrorView(e, onRetry: () => ref.invalidate(diaryProvider)),
         data: (d) => RefreshIndicator(
           onRefresh: () => ref.refresh(diaryProvider.future),
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-            _DaySwitcher(day: d.day),
-            _KcalCard(day: d),
-            const SizedBox(height: 16),
-            if (d.entries.isEmpty)
-              const EmptyView(
-                icon: Icons.restaurant_menu,
-                title: 'Записей пока нет',
-                subtitle: 'Опишите словами, что съели («тарелка плова и чай с сахаром»), '
-                    'сфотографируйте блюдо или выберите продукт из купленного.',
-              ),
-            for (final meal in MealType.values)
-              if (d.entries.any((e) => e.meal == meal)) _MealSection(meal: meal, entries: d.entries),
-          ]),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            children: [
+              _DaySwitcher(day: d.day),
+              _KcalCard(day: d),
+              const SizedBox(height: 16),
+              if (d.entries.isEmpty)
+                EmptyView(
+                  icon: Icons.restaurant_menu,
+                  title: tr('Записей пока нет'),
+                  subtitle: tr(
+                    'Опишите словами, что съели («тарелка плова и чай с сахаром»), сфотографируйте блюдо или выберите продукт из купленного.',
+                  ),
+                ),
+              for (final meal in MealType.values)
+                if (d.entries.any((e) => e.meal == meal)) _MealSection(meal: meal, entries: d.entries),
+            ],
+          ),
         ),
       ),
     );
@@ -59,23 +64,27 @@ class _DaySwitcher extends ConsumerWidget {
     final selected = ref.watch(diaryDayProvider);
     final now = DateTime.now();
     final isToday = DateUtils.isSameDay(day, now);
-    final title = isToday ? 'Сегодня' : DateFormat('EEEE, d MMMM', 'ru').format(day);
-    return Row(children: [
-      IconButton(
-        icon: const Icon(Icons.chevron_left),
-        onPressed: () => ref.read(diaryDayProvider.notifier).set(day.subtract(const Duration(days: 1))),
-      ),
-      Expanded(child: Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium)),
-      IconButton(
-        icon: const Icon(Icons.chevron_right),
-        onPressed: isToday || selected == null
-            ? null
-            : () {
-                final next = day.add(const Duration(days: 1));
-                ref.read(diaryDayProvider.notifier).set(DateUtils.isSameDay(next, now) ? null : next);
-              },
-      ),
-    ]);
+    final title = isToday ? tr('Сегодня') : DateFormat('EEEE, d MMMM', localeCode).format(day);
+    return Row(
+      children: [
+        IconButton(
+          icon: const Icon(Icons.chevron_left),
+          onPressed: () => ref.read(diaryDayProvider.notifier).set(day.subtract(const Duration(days: 1))),
+        ),
+        Expanded(
+          child: Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        IconButton(
+          icon: const Icon(Icons.chevron_right),
+          onPressed: isToday || selected == null
+              ? null
+              : () {
+                  final next = day.add(const Duration(days: 1));
+                  ref.read(diaryDayProvider.notifier).set(DateUtils.isSameDay(next, now) ? null : next);
+                },
+        ),
+      ],
+    );
   }
 }
 
@@ -93,40 +102,51 @@ class _KcalCard extends StatelessWidget {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          Row(children: [
-            AnimatedRing(
-              value: target == null ? 0 : day.kcal / target,
-              size: 110,
-              color: over ? scheme.error : scheme.primary,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(day.kcal.round().toString(), style: text.headlineSmall),
-                Text(target == null ? 'ккал' : 'из ${target.round()}', style: text.bodySmall),
-              ]),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                AnimatedRing(
+                  value: target == null ? 0 : day.kcal / target,
+                  size: 110,
+                  color: over ? scheme.error : scheme.primary,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(day.kcal.round().toString(), style: text.headlineSmall),
+                      Text(target == null ? tr('ккал') : tr('из {0}', [target.round()]), style: text.bodySmall),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _MacroBar(tr('Белки'), day.protein, t.protein, const Color(0xFF3A6FD8)),
+                      _MacroBar(tr('Жиры'), day.fat, t.fat, const Color(0xFFE0A100)),
+                      _MacroBar(tr('Углеводы'), day.carbs, t.carbs, const Color(0xFF2E9E5B)),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Column(children: [
-                _MacroBar('Белки', day.protein, t.protein, const Color(0xFF3A6FD8)),
-                _MacroBar('Жиры', day.fat, t.fat, const Color(0xFFE0A100)),
-                _MacroBar('Углеводы', day.carbs, t.carbs, const Color(0xFF2E9E5B)),
-              ]),
-            ),
-          ]),
-          if (target != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              over
-                  ? 'Сегодня на ${(day.kcal - target).round()} ккал больше нормы — ничего страшного, завтра новый день.'
-                  : 'Осталось ~${(target - day.kcal).round()} ккал',
-              style: text.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-          ] else ...[
-            const SizedBox(height: 12),
-            Text('Заполните профиль — посчитаем вашу норму калорий.', style: text.bodySmall),
+            if (target != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                over
+                    ? tr('Сегодня на {0} ккал больше нормы — ничего страшного, завтра новый день.', [
+                        (day.kcal - target).round(),
+                      ])
+                    : tr('Осталось ~{0} ккал', [(target - day.kcal).round()]),
+                style: text.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+            ] else ...[
+              const SizedBox(height: 12),
+              Text(tr('Заполните профиль — посчитаем вашу норму калорий.'), style: text.bodySmall),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -141,22 +161,29 @@ class _MacroBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
             Expanded(child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
-            Text(target == null ? '${value.round()} г' : '${value.round()} / $target г',
-                style: Theme.of(context).textTheme.bodySmall),
-          ]),
-          const SizedBox(height: 2),
-          AnimatedBar(
-            value: target == null || target == 0 ? 0 : value / target!,
-            color: color,
-            background: color.withValues(alpha: 0.15),
-            height: 6,
-          ),
-        ]),
-      );
+            Text(
+              target == null ? tr('{0} г', [value.round()]) : tr('{0} / {1} г', [value.round(), target]),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        AnimatedBar(
+          value: target == null || target == 0 ? 0 : value / target!,
+          color: color,
+          background: color.withValues(alpha: 0.15),
+          height: 6,
+        ),
+      ],
+    ),
+  );
 }
 
 class _MealSection extends ConsumerWidget {
@@ -168,44 +195,51 @@ class _MealSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = entries.where((e) => e.meal == meal).toList();
     final kcal = items.fold<double>(0, (s, e) => s + e.kcal);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(children: [
-          Expanded(child: Text(meal.title, style: Theme.of(context).textTheme.titleSmall)),
-          Text('${kcal.round()} ккал', style: Theme.of(context).textTheme.bodySmall),
-        ]),
-      ),
-      for (final e in items)
-        Dismissible(
-          key: ValueKey('food-${e.id}'),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            color: Theme.of(context).colorScheme.errorContainer,
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 24),
-            child: const Icon(Icons.delete_outline),
-          ),
-          onDismissed: (_) async {
-            try {
-              await ref.read(apiProvider).deleteFood(e.id);
-            } catch (err) {
-              if (context.mounted) showError(context, err);
-            }
-            ref.invalidate(diaryProvider);
-          },
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(e.title),
-            subtitle: Text([
-              if (e.grams != null) '${e.grams!.round()} г',
-              'Б ${e.protein.round()} · Ж ${e.fat.round()} · У ${e.carbs.round()}',
-            ].join(' · ')),
-            trailing: Text('${e.kcal.round()} ккал'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            children: [
+              Expanded(child: Text(meal.title, style: Theme.of(context).textTheme.titleSmall)),
+              Text(tr('{0} ккал', [kcal.round()]), style: Theme.of(context).textTheme.bodySmall),
+            ],
           ),
         ),
-    ]);
+        for (final e in items)
+          Dismissible(
+            key: ValueKey('food-${e.id}'),
+            direction: DismissDirection.endToStart,
+            background: Container(
+              color: Theme.of(context).colorScheme.errorContainer,
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.only(right: 24),
+              child: const Icon(Icons.delete_outline),
+            ),
+            onDismissed: (_) async {
+              try {
+                await ref.read(apiProvider).deleteFood(e.id);
+              } catch (err) {
+                if (context.mounted) showError(context, err);
+              }
+              ref.invalidate(diaryProvider);
+            },
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(e.title),
+              subtitle: Text(
+                [
+                  if (e.grams != null) tr('{0} г', [e.grams!.round()]),
+                  tr('Б {0} · Ж {1} · У {2}', [e.protein.round(), e.fat.round(), e.carbs.round()]),
+                ].join(' · '),
+              ),
+              trailing: Text(tr('{0} ккал', [e.kcal.round()])),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -216,25 +250,28 @@ Future<void> showAddFoodSheet(BuildContext context, WidgetRef ref) async {
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(
-          leading: const Icon(Icons.edit_note),
-          title: const Text('Описать словами'),
-          subtitle: const Text('«Тарелка плова и чай с сахаром»'),
-          onTap: () => Navigator.pop(context, 'text'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.photo_camera),
-          title: const Text('Сфотографировать блюдо'),
-          onTap: () => Navigator.pop(context, 'photo'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.kitchen),
-          title: const Text('Из купленного'),
-          subtitle: const Text('Продукты из чеков за 2 недели'),
-          onTap: () => Navigator.pop(context, 'pantry'),
-        ),
-      ]),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.edit_note),
+            title: Text(tr('Описать словами')),
+            subtitle: Text(tr('«Тарелка плова и чай с сахаром»')),
+            onTap: () => Navigator.pop(context, 'text'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_camera),
+            title: Text(tr('Сфотографировать блюдо')),
+            onTap: () => Navigator.pop(context, 'photo'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.kitchen),
+            title: Text(tr('Из купленного')),
+            subtitle: Text(tr('Продукты из чеков за 2 недели')),
+            onTap: () => Navigator.pop(context, 'pantry'),
+          ),
+        ],
+      ),
     ),
   );
   if (choice == null || !context.mounted) return;
@@ -243,7 +280,7 @@ Future<void> showAddFoodSheet(BuildContext context, WidgetRef ref) async {
   try {
     switch (choice) {
       case 'text':
-        final text = await askText(context, 'Что вы съели?', 'Например: гречка с курицей и салат');
+        final text = await askText(context, tr('Что вы съели?'), tr('Например: гречка с курицей и салат'));
         if (text == null || !context.mounted) return;
         await _estimateAndConfirm(context, ref, () => api.estimateText(text), day);
       case 'photo':
@@ -267,7 +304,7 @@ Future<void> _estimateAndConfirm(
   DateTime? day,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  messenger.showSnackBar(const SnackBar(content: Text('Считаю калории…'), duration: Duration(seconds: 60)));
+  messenger.showSnackBar(SnackBar(content: Text(tr('Считаю калории…')), duration: Duration(seconds: 60)));
   final FoodEstimate result;
   try {
     result = await estimate();
@@ -276,7 +313,7 @@ Future<void> _estimateAndConfirm(
   }
   if (!context.mounted) return;
   if (!result.isFood || result.items.isEmpty) {
-    showError(context, 'Не получилось распознать еду — попробуйте описать подробнее');
+    showError(context, tr('Не получилось распознать еду — попробуйте описать подробнее'));
     return;
   }
   final confirmed = await showDialog<List<EstimatedFood>>(
@@ -331,39 +368,53 @@ class _ConfirmEstimateDialogState extends State<_ConfirmEstimateDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final total = [for (var i = 0; i < _items.length; i++) if (_keep[i]) _scaled(i).kcal].fold<double>(0, (a, b) => a + b);
+    final total = [
+      for (var i = 0; i < _items.length; i++)
+        if (_keep[i]) _scaled(i).kcal,
+    ].fold<double>(0, (a, b) => a + b);
     return AlertDialog(
-      title: Text('≈ ${total.round()} ккал'),
+      title: Text(tr('≈ {0} ккал', [total.round()])),
       content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (var i = 0; i < _items.length; i++)
-            Row(children: [
-              Checkbox(value: _keep[i], onChanged: (v) => setState(() => _keep[i] = v ?? false)),
-              Expanded(child: Text('${_items[i].title}\n${_scaled(i).kcal.round()} ккал')),
-              SizedBox(
-                width: 72,
-                child: TextField(
-                  controller: _grams[i],
-                  decoration: const InputDecoration(suffixText: 'г', isDense: true),
-                  keyboardType: TextInputType.number,
-                  onChanged: (_) => setState(() {}),
-                ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < _items.length; i++)
+              Row(
+                children: [
+                  Checkbox(value: _keep[i], onChanged: (v) => setState(() => _keep[i] = v ?? false)),
+                  Expanded(child: Text(tr('{0}\n{1} ккал', [_items[i].title, _scaled(i).kcal.round()]))),
+                  SizedBox(
+                    width: 72,
+                    child: TextField(
+                      controller: _grams[i],
+                      decoration: InputDecoration(suffixText: tr('г'), isDense: true),
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                ],
               ),
-            ]),
-          if (widget.estimate.note != null) ...[
-            const SizedBox(height: 8),
-            Text('ℹ️ ${widget.estimate.note}', style: Theme.of(context).textTheme.bodySmall),
+            if (widget.estimate.note != null) ...[
+              const SizedBox(height: 8),
+              Text('ℹ️ ${widget.estimate.note}', style: Theme.of(context).textTheme.bodySmall),
+            ],
+            if (widget.estimate.confidence == 'low')
+              Text(
+                tr('Оценка приблизительная — поправьте граммы, если знаете точнее.'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
-          if (widget.estimate.confidence == 'low')
-            Text('Оценка приблизительная — поправьте граммы, если знаете точнее.',
-                style: Theme.of(context).textTheme.bodySmall),
-        ]),
+        ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Отмена'))),
         FilledButton(
-          onPressed: () => Navigator.pop(context, [for (var i = 0; i < _items.length; i++) if (_keep[i]) _scaled(i)]),
-          child: const Text('Записать'),
+          onPressed: () => Navigator.pop(context, [
+            for (var i = 0; i < _items.length; i++)
+              if (_keep[i]) _scaled(i),
+          ]),
+          child: Text(tr('Записать')),
         ),
       ],
     );
@@ -374,7 +425,7 @@ Future<void> _fromPantry(BuildContext context, WidgetRef ref, DateTime? day) asy
   final items = (await ref.read(pantryProvider.future)).where((p) => p.kcal100 != null).toList();
   if (!context.mounted) return;
   if (items.isEmpty) {
-    showError(context, 'За 2 недели нет купленных продуктов с калорийностью');
+    showError(context, tr('За 2 недели нет купленных продуктов с калорийностью'));
     return;
   }
   final product = await showModalBottomSheet<PantryItem>(
@@ -384,24 +435,29 @@ Future<void> _fromPantry(BuildContext context, WidgetRef ref, DateTime? day) asy
     builder: (context) => DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.6,
-      builder: (context, controller) => ListView(controller: controller, children: [
-        for (final p in items)
-          ListTile(
-            title: Text(p.name),
-            subtitle: Text('${p.kcal100!.round()} ккал / 100 г'),
-            onTap: () => Navigator.pop(context, p),
-          ),
-      ]),
+      builder: (context, controller) => ListView(
+        controller: controller,
+        children: [
+          for (final p in items)
+            ListTile(
+              title: Text(p.name),
+              subtitle: Text(tr('{0} ккал / 100 г', [p.kcal100!.round()])),
+              onTap: () => Navigator.pop(context, p),
+            ),
+        ],
+      ),
     ),
   );
   if (product == null || !context.mounted) return;
   final grams = await askAmount(
     context,
     title: product.name,
-    hint: 'Сколько граммов съели?${product.netWeightG != null ? ' (упаковка — ${product.netWeightG!.round()} г)' : ''}',
-    action: 'Записать',
-    label: 'Сколько съели',
-    unit: 'г',
+    hint: product.netWeightG != null
+        ? tr('Сколько граммов съели? (упаковка — {0} г)', [product.netWeightG!.round()])
+        : tr('Сколько граммов съели?'),
+    action: tr('Записать'),
+    label: tr('Сколько съели'),
+    unit: tr('г'),
   );
   if (grams == null) return;
   await ref.read(apiProvider).addFoodFromProduct(product.productId, grams, day: day);

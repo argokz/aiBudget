@@ -60,7 +60,10 @@ class CategoryAvatar extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: look.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(size * 0.32)),
+      decoration: BoxDecoration(
+        color: look.color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(size * 0.32),
+      ),
       child: Icon(look.icon, size: size * 0.52, color: look.color),
     );
   }

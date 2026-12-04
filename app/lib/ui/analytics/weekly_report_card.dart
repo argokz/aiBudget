@@ -6,6 +6,7 @@ import '../../models/models.dart';
 import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
+import '../../l10n/l10n.dart';
 
 /// Еженедельный отчёт «где утекают деньги» — приходит в Telegram по понедельникам,
 /// здесь его можно открыть или сформировать вручную.
@@ -50,14 +51,16 @@ class _WeeklyReportCardState extends ConsumerState<WeeklyReportCard> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: report == null
-              ? Row(children: [
-                  Icon(Icons.event_note_outlined, size: 28, color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 12),
-                  const Expanded(child: Text('Разбор прошлой недели: где утекают деньги и как сэкономить')),
-                  _busy
-                      ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
-                      : FilledButton(onPressed: _generate, child: const Text('Отчёт')),
-                ])
+              ? Row(
+                  children: [
+                    Icon(Icons.event_note_outlined, size: 28, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(tr('Разбор прошлой недели: где утекают деньги и как сэкономить'))),
+                    _busy
+                        ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                        : FilledButton(onPressed: _generate, child: Text(tr('Отчёт'))),
+                  ],
+                )
               : _ReportBody(
                   report: report,
                   currency: currency,
@@ -87,27 +90,32 @@ class _ReportBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => InkWell(
-        onTap: onToggle,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('Неделя ${report.title}', style: textTheme.labelLarge)),
+    onTap: onToggle,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(tr('Неделя {0}', [report.title]), style: textTheme.labelLarge)),
             Icon(expanded ? Icons.expand_less : Icons.expand_more),
-          ]),
-          const SizedBox(height: 4),
-          Text(report.headline, style: textTheme.titleMedium),
-          if (expanded) ...[
-            const SizedBox(height: 8),
-            Text(report.summary),
-            for (final i in report.insights) ...[
-              const SizedBox(height: 12),
-              Text(i.title, style: textTheme.titleSmall),
-              Text(i.text),
-              if (i.saving != null && i.saving! > 0)
-                Text('≈ ${money(i.saving, currency, round: true)} в месяц', style: textTheme.bodySmall),
-            ],
-            const SizedBox(height: 12),
-            Text('Совет: ${report.tip}'),
           ],
-        ]),
-      );
+        ),
+        const SizedBox(height: 4),
+        Text(report.headline, style: textTheme.titleMedium),
+        if (expanded) ...[
+          const SizedBox(height: 8),
+          Text(report.summary),
+          for (final i in report.insights) ...[
+            const SizedBox(height: 12),
+            Text(i.title, style: textTheme.titleSmall),
+            Text(i.text),
+            if (i.saving != null && i.saving! > 0)
+              Text(tr('≈ {0} в месяц', [money(i.saving, currency, round: true)]), style: textTheme.bodySmall),
+          ],
+          const SizedBox(height: 12),
+          Text(tr('Совет: {0}', [report.tip])),
+        ],
+      ],
+    ),
+  );
 }

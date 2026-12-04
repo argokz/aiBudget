@@ -9,38 +9,42 @@ import '../../models/models.dart';
 import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../widgets.dart';
+import '../../l10n/l10n.dart';
 
 /// Нижняя панель: снять чек, выбрать фото или отсканировать QR.
 Future<void> showAddReceiptSheet(BuildContext context, WidgetRef ref) async {
   final household = await ref.read(currentHouseholdProvider.future);
   if (!context.mounted) return;
   if (!household.myRole.canAddReceipts) {
-    showError(context, 'У вашей роли нет прав добавлять чеки');
+    showError(context, tr('У вашей роли нет прав добавлять чеки'));
     return;
   }
   final choice = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(
-          leading: const Icon(Icons.photo_camera),
-          title: const Text('Сфотографировать чек'),
-          subtitle: const Text('Целиком, вместе с QR-кодом'),
-          onTap: () => Navigator.pop(context, 'camera'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.photo_library),
-          title: const Text('Выбрать фото'),
-          onTap: () => Navigator.pop(context, 'gallery'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.qr_code_scanner),
-          title: const Text('Сканировать QR-код'),
-          subtitle: const Text('Быстрее и точнее, если QR читается'),
-          onTap: () => Navigator.pop(context, 'qr'),
-        ),
-      ]),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera),
+            title: Text(tr('Сфотографировать чек')),
+            subtitle: Text(tr('Целиком, вместе с QR-кодом')),
+            onTap: () => Navigator.pop(context, 'camera'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: Text(tr('Выбрать фото')),
+            onTap: () => Navigator.pop(context, 'gallery'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.qr_code_scanner),
+            title: Text(tr('Сканировать QR-код')),
+            subtitle: Text(tr('Быстрее и точнее, если QR читается')),
+            onTap: () => Navigator.pop(context, 'qr'),
+          ),
+        ],
+      ),
     ),
   );
   if (choice == null || !context.mounted) return;
@@ -77,7 +81,7 @@ Future<void> _submit(
   Future<Receipt> Function(ApiClient api, double? lat, double? lon) send,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  messenger.showSnackBar(const SnackBar(content: Text('Отправляю чек…'), duration: Duration(seconds: 30)));
+  messenger.showSnackBar(SnackBar(content: Text(tr('Отправляю чек…')), duration: Duration(seconds: 30)));
   try {
     final loc = await currentLocation();
     final receipt = await send(ref.read(apiProvider), loc?.$1, loc?.$2);
