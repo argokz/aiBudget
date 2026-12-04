@@ -145,13 +145,15 @@ async def test_pipeline_photo_with_oofd_qr(session, fake_ai):
 
 
 @respx.mock
-async def test_pipeline_crumpled_qr_uses_printed_requisites(session, fake_ai):
+@pytest.mark.parametrize("readable_items", [True, False])
+async def test_pipeline_crumpled_qr_uses_printed_requisites(session, fake_ai, readable_items):
     """QR не читается: Claude переписывает реквизиты с бумаги, а позиции берём точные из ОФД."""
     respx.get(API_URL).mock(return_value=httpx.Response(200, json=SAMPLE))
     fake_ai.extraction = fake_ai.extraction.model_copy(
         update={
             "fiscal_id": "1234567890",
             "kkm_code": "000000000099",
+            "items": fake_ai.extraction.items if readable_items else [],
             "ofd_operator": "Казахтелеком",
             "total": 3081.0,
             "purchased_at": "2026-11-30T18:42:00",

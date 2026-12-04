@@ -62,8 +62,6 @@ async def _acquire_data(
     extraction = await extract_from_image(image, country_hint=(qr_data.country if qr_data else None) or country_hint)
     if not extraction.is_receipt:
         raise ReceiptRejected("На фото не найден кассовый чек")
-    if not extraction.items:
-        raise ReceiptRejected("Не удалось прочитать позиции чека — сфотографируйте ровнее и при хорошем свете")
     data = _merge_header(extraction_to_data(extraction, source="vision"), qr_data)
 
     # Казахстан: QR смят/не прочитался, но реквизиты напечатаны — берём точный чек из ОФД.
@@ -73,10 +71,12 @@ async def _acquire_data(
                 extraction.fiscal_id, extraction.kkm_code, data.total, data.purchased_at, http
             )
         except (httpx.HTTPError, ValueError, KeyError) as e:
-            log.info("ofd by requisites failed: %s", e)
+            log.info("ofd by requisites failed (%s)", type(e).__name__)
             exact = None
-        if exact is not None:
+        if exact is not None and exact.items:
             return exact
+    if not extraction.items:
+        raise ReceiptRejected("Не удалось прочитать позиции чека — сфотографируйте ровнее и при хорошем свете")
     return data
 
 
