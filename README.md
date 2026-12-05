@@ -218,3 +218,18 @@ cd backend && .venv/bin/python -m scripts.run_scheduled leftover   # напом�
 cd backend
 .venv/bin/python -m scripts.inspect_receipt_qr tests/fixtures/private/*.jpg
 ```
+
+## Рынок и поиск образцов ОФД
+
+Сравнение продуктов и приоритеты развития описаны в [обзоре рынка Казахстана](docs/market-kazakhstan.md).
+
+Из каталога `backend` можно открыть готовые запросы или получить список ссылок через Brave Search API.
+В режиме API передайте токен в переменной окружения `BRAVE_SEARCH_API_KEY`.
+
+```bash
+.venv/bin/python -m scripts.find_receipt_examples webkassa --links
+.venv/bin/python -m scripts.find_receipt_examples ttc --count 5
+```
+
+Поддерживаются `kaspi`, `ttc`, `webkassa` и `kazakhtelecom`. Результаты ограничены официальными доменами.
+Инструмент возвращает ссылки для ручной проверки. Он не скачивает чеки и не добавляет найденные данные в бюджет.

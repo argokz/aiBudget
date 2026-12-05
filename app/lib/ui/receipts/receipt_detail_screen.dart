@@ -127,66 +127,94 @@ class _ReceiptBody extends ConsumerWidget {
     final n = _nutrition(r.items);
 
     final muted = text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.xxl),
-      children: [
-        if (r.status == ReceiptStatus.failed)
-          _Banner(icon: Icons.error_outline, text: r.error ?? tr('Не удалось распознать чек'), error: true),
-        if (r.status == ReceiptStatus.needsReview && r.reviewNote != null)
-          _Banner(icon: Icons.rule, text: r.reviewNote!),
-        AppCard(
-          child: Column(
-            children: [
-              StoreAvatar(r.store?.title, size: 56),
-              const SizedBox(height: Gap.m),
-              Text(r.store?.title ?? tr('Магазин не определён'), style: text.titleLarge, textAlign: TextAlign.center),
-              if (r.store?.address != null) Text(r.store!.address!, style: muted, textAlign: TextAlign.center),
-              const SizedBox(height: Gap.m),
-              MoneyText(r.total, r.currency, style: text.headlineMedium, round: false),
-              Text(dateTime(r.date), style: muted),
-            ],
-          ),
-        ),
-        if (n.kcal > 0) ...[
-          const SizedBox(height: Gap.m),
-          AppCard(
-            child: Row(
-              children: [
-                Expanded(child: _Macro(tr('ккал'), n.kcal)),
-                Expanded(child: _Macro(tr('белки, г'), n.protein)),
-                Expanded(child: _Macro(tr('жиры, г'), n.fat)),
-                Expanded(child: _Macro(tr('углев., г'), n.carbs)),
-              ],
+    final source = switch (r.source) {
+      'qr' || 'ofd' => tr('Данные фискального сервиса'),
+      'qr_ai' => tr('Распознано с электронной страницы'),
+      'vision' => tr('Распознано по фото'),
+      'manual' => tr('Введено вручную'),
+      _ => null,
+    };
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.xxl),
+          children: [
+            if (r.status == ReceiptStatus.failed)
+              _Banner(icon: Icons.error_outline, text: r.error ?? tr('Не удалось распознать чек'), error: true),
+            if (r.status == ReceiptStatus.needsReview && r.reviewNote != null)
+              _Banner(icon: Icons.rule, text: r.reviewNote!),
+            AppCard(
+              child: Column(
+                children: [
+                  StoreAvatar(r.store?.title, size: 56),
+                  const SizedBox(height: Gap.m),
+                  Text(
+                    r.store?.title ?? tr('Магазин не определён'),
+                    style: text.titleLarge,
+                    textAlign: TextAlign.center,
+                  ),
+                  if (r.store?.address != null) Text(r.store!.address!, style: muted, textAlign: TextAlign.center),
+                  const SizedBox(height: Gap.m),
+                  MoneyText(r.total, r.currency, style: text.headlineMedium, round: false),
+                  Text(dateTime(r.date), style: muted),
+                  if (source != null) ...[
+                    const SizedBox(height: Gap.m),
+                    Text(source, style: muted, textAlign: TextAlign.center),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ],
-        for (final tip in r.tips) ...[
-          const SizedBox(height: Gap.m),
-          AppCard(
-            color: Theme.of(context).colorScheme.secondaryContainer,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.eco_outlined),
-                const SizedBox(width: Gap.m),
-                // эмодзи из текста бэкенда убираем: на вебе он тянет из сети тяжёлый шрифт
-                Expanded(child: Text(tip.replaceFirst(RegExp(r'^[^\p{L}\p{N}]+', unicode: true), ''))),
-              ],
-            ),
-          ),
-        ],
-        SectionHeader(tr('Позиции · {0}', [r.items.length])),
-        Card(
-          child: Column(
-            children: [
-              for (final (i, item) in r.items.indexed) ...[
-                if (i > 0) const Divider(indent: 68),
-                _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
-              ],
+            if (r.items.isNotEmpty) ...[
+              SectionHeader(tr('Позиции · {0}', [r.items.length])),
+              Card(
+                child: Column(
+                  children: [
+                    for (final (i, item) in r.items.indexed) ...[
+                      if (i > 0) const Divider(indent: 68),
+                      _ItemTile(receipt: r, item: item, category: categories[item.categoryId]),
+                    ],
+                  ],
+                ),
+              ),
             ],
-          ),
+            if (n.kcal > 0) ...[
+              const SizedBox(height: Gap.m),
+              AppCard(
+                child: Row(
+                  children: [
+                    Expanded(child: _Macro(tr('ккал'), n.kcal)),
+                    Expanded(child: _Macro(tr('белки, г'), n.protein)),
+                    Expanded(child: _Macro(tr('жиры, г'), n.fat)),
+                    Expanded(child: _Macro(tr('углев., г'), n.carbs)),
+                  ],
+                ),
+              ),
+            ],
+            if (r.tips.isNotEmpty) ...[
+              const SizedBox(height: Gap.m),
+              Card(
+                child: ExpansionTile(
+                  leading: const Icon(Icons.eco_outlined),
+                  title: Text(tr('Советы по покупкам')),
+                  childrenPadding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l),
+                  children: [
+                    for (final tip in r.tips)
+                      Padding(
+                        padding: const EdgeInsets.only(top: Gap.s),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(tip.replaceFirst(RegExp(r'^[^\p{L}\p{N}]+', unicode: true), '')),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
 }

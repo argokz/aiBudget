@@ -60,7 +60,7 @@ void main() {
   });
 
   testWidgets('карточка чека: позиции, КБЖУ, пометки', (tester) async {
-    final api = FakeApi(receiptList: [receiptJson()]);
+    final api = FakeApi(receiptList: [receiptJson()..['source'] = 'qr']);
     await tester.pumpWidget(app(api, MemoryTokenStorage('token')));
     await tester.pumpAndSettle();
 
@@ -73,6 +73,8 @@ void main() {
     expect(find.textContaining('спонтанно'), findsOneWidget);
     expect(find.textContaining('вредно'), findsOneWidget);
     // 2 л молока (1160 ккал) + 170 г шоколада (918 ккал)
+    expect(find.text('Данные фискального сервиса'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('2078'), 240);
     expect(find.text('2078'), findsOneWidget);
   });
 

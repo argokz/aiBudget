@@ -378,4 +378,9 @@ const enStrings = <String, String>{
   'Чеки не найдены': 'No receipts found',
   'Измените запрос или сбросьте фильтр': 'Change the search or reset the filter',
   'Сбросить поиск и фильтр': 'Reset search and filter',
+  'Данные фискального сервиса': 'Fiscal service data',
+  'Распознано с электронной страницы': 'Read from the electronic receipt page',
+  'Распознано по фото': 'Read from a photo',
+  'Введено вручную': 'Entered manually',
+  'Советы по покупкам': 'Shopping tips',
 };

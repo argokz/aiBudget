@@ -253,6 +253,7 @@ class Receipt {
   Receipt({
     required this.id,
     required this.status,
+    this.source,
     this.purchasedAt,
     this.total,
     required this.currency,
@@ -267,6 +268,7 @@ class Receipt {
   factory Receipt.fromJson(Map<String, dynamic> j) => Receipt(
     id: j['id'] as int,
     status: ReceiptStatus.parse(j['status'] as String),
+    source: j['source'] as String?,
     purchasedAt: _date(j['purchased_at']),
     total: _numOrNull(j['total']),
     currency: j['currency'] as String,
@@ -281,6 +283,7 @@ class Receipt {
 
   final int id;
   final ReceiptStatus status;
+  final String? source;
   final DateTime? purchasedAt;
   final double? total;
   final String currency;
