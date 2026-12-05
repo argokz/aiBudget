@@ -139,3 +139,33 @@ async def test_update_language(client):
     assert (await client.patch("/auth/me", headers=h, json={"language": "de"})).status_code == 422
     r = await client.patch("/auth/me", headers=h, json={"name": "  Айгерим "})
     assert r.json()["name"] == "Айгерим" and r.json()["language"] == "kk"
+
+
+async def test_receipt_search_filters_history_before_pagination(client, session):
+    from app.models import Receipt, ReceiptStatus, Store
+
+    headers = await _register(client, "search@example.com")
+    household = (await client.get("/households", headers=headers)).json()[0]["id"]
+    store = Store(name="Архивный магазин", address="Улица Тестовая 50%")
+    session.add(store)
+    await session.flush()
+    target = Receipt(household_id=household, store_id=store.id, status=ReceiptStatus.done, currency="KZT")
+    session.add(target)
+    await session.flush()
+    target_id = target.id
+    session.add_all(
+        Receipt(household_id=household, status=ReceiptStatus.done, currency="KZT") for _ in range(101)
+    )
+    await session.commit()
+
+    path = f"/households/{household}/receipts"
+    latest = await client.get(path, headers=headers, params={"limit": 100})
+    assert target_id not in [item["id"] for item in latest.json()]
+
+    for term in ("АРХИВНЫЙ", "тестовая 50%", f"№{target_id}"):
+        result = await client.get(path, headers=headers, params={"limit": 1, "search": term})
+        assert result.status_code == 200
+        assert [item["id"] for item in result.json()] == [target_id]
+
+    result = await client.get(path, headers=headers, params={"search": "50_"})
+    assert result.json() == []

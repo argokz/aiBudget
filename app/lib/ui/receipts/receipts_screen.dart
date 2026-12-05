@@ -4,14 +4,38 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../models/models.dart';
 import '../../state/data.dart';
+import '../../state/auth.dart';
 import '../design/components.dart';
 import '../design/tokens.dart';
 import '../widgets.dart';
 import 'add_receipt.dart';
 import '../../l10n/l10n.dart';
+
+final _searchResults = FutureProvider.autoDispose.family<List<Receipt>, String>((ref, query) async {
+  final household = await ref.watch(currentHouseholdProvider.future);
+  try {
+    return await ref.read(apiProvider).searchReceipts(household.id, query);
+  } on ApiException catch (error) {
+    if (error.statusCode != null || !ref.mounted) rethrow;
+    final cached = ref.read(receiptsProvider).value;
+    if (cached == null) rethrow;
+
+    final term = query.replaceFirst(RegExp(r'^[#№]\s*'), '').toLowerCase();
+    return cached.where((receipt) {
+      final store = receipt.store;
+      return receipt.id.toString() == term ||
+          [
+            store?.name,
+            store?.chain,
+            store?.address,
+          ].whereType<String>().any((value) => value.toLowerCase().contains(term));
+    }).toList();
+  }
+});
 
 class ReceiptsScreen extends ConsumerStatefulWidget {
   const ReceiptsScreen({super.key});
@@ -22,6 +46,8 @@ class ReceiptsScreen extends ConsumerStatefulWidget {
 
 class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
   Timer? _poll;
+  Timer? _searchDebounce;
+  String _query = '';
   final _search = TextEditingController();
   bool _searchOpen = false;
   bool _needsAttention = false;
@@ -29,24 +55,22 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
   bool _requiresAction(Receipt receipt) =>
       receipt.status == ReceiptStatus.failed || receipt.status == ReceiptStatus.needsReview;
 
-  List<Receipt> _visible(List<Receipt> receipts) {
-    final query = _search.text.trim().toLowerCase().replaceFirst(RegExp(r'^[#№]\s*'), '');
-    return receipts.where((receipt) {
-      if (_needsAttention && !_requiresAction(receipt)) return false;
-      if (query.isEmpty) return true;
-      final store = receipt.store;
-      return receipt.id.toString() == query ||
-          [
-            store?.title,
-            store?.name,
-            store?.address,
-          ].whereType<String>().any((value) => value.toLowerCase().contains(query));
-    }).toList();
+  void _updateQuery(String input) {
+    _searchDebounce?.cancel();
+    final query = input.trim().replaceFirst(RegExp(r'^[#№]\s*'), '');
+    if (query.isEmpty) {
+      setState(() => _query = '');
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      setState(() => _query = query);
+    });
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _searchDebounce?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -65,7 +89,10 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final receipts = ref.watch(receiptsProvider);
+    final feed = ref.watch(receiptsProvider);
+    final searching = _query.isNotEmpty;
+    final results = _searchResults(_query);
+    final receipts = searching ? ref.watch(results) : feed;
     ref.listen(receiptsProvider, (_, next) => next.whenData(_schedulePoll));
 
     return Scaffold(
@@ -76,7 +103,9 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
                 autofocus: true,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(hintText: tr('Магазин, адрес или № чека')),
-                onChanged: (_) => setState(() {}),
+                maxLength: 120,
+                buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
+                onChanged: _updateQuery,
               )
             : Text(tr('Чеки')),
         actions: [
@@ -85,7 +114,11 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
             icon: Icon(_searchOpen ? Icons.close : Icons.search),
             onPressed: () => setState(() {
               _searchOpen = !_searchOpen;
-              if (!_searchOpen) _search.clear();
+              if (!_searchOpen) {
+                _searchDebounce?.cancel();
+                _search.clear();
+                _query = '';
+              }
             }),
           ),
           const SizedBox(width: Gap.s),
@@ -93,11 +126,11 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
       ),
       body: AsyncSwitcher(
         value: receipts,
-        onRetry: () => ref.invalidate(receiptsProvider),
+        onRetry: () => searching ? ref.invalidate(results) : ref.invalidate(receiptsProvider),
         loading: const ListSkeleton(header: false, rows: 8),
         data: (list) {
-          final visible = _visible(list);
-          final attention = list.where(_requiresAction).length;
+          final visible = _needsAttention ? list.where(_requiresAction).toList() : list;
+          final attention = (feed.value ?? list).where(_requiresAction).length;
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
@@ -118,10 +151,15 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
                   Expanded(
                     child: RefreshIndicator(
                       onRefresh: () async {
-                        ref.invalidate(receiptsProvider);
-                        await ref.read(receiptsProvider.future);
+                        if (searching) {
+                          ref.invalidate(results);
+                          await ref.read(results.future);
+                        } else {
+                          ref.invalidate(receiptsProvider);
+                          await ref.read(receiptsProvider.future);
+                        }
                       },
-                      child: list.isEmpty
+                      child: list.isEmpty && !searching
                           ? const _EmptyReceipts()
                           : visible.isEmpty
                           ? ListView(
@@ -135,7 +173,9 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
                                 Center(
                                   child: TextButton(
                                     onPressed: () => setState(() {
+                                      _searchDebounce?.cancel();
                                       _search.clear();
+                                      _query = '';
                                       _needsAttention = false;
                                     }),
                                     child: Text(tr('Сбросить поиск и фильтр')),

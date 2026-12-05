@@ -105,6 +105,12 @@ class FakeApi extends ApiClient {
       [for (final r in receiptList) Receipt.fromJson(r)];
 
   @override
+  Future<List<Receipt>> searchReceipts(int householdId, String query) async {
+    final normalized = query.replaceFirst(RegExp(r'^[#№]'), '').trim();
+    return [for (final r in receiptList) if (r['id'].toString() == normalized) Receipt.fromJson(r)];
+  }
+
+  @override
   Future<Receipt> receipt(int householdId, int receiptId) async =>
       Receipt.fromJson(receiptList.firstWhere((r) => r['id'] == receiptId));
 

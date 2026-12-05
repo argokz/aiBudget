@@ -124,6 +124,7 @@ void main() {
     await tester.tap(find.byTooltip('Найти чек'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '№5');
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(find.text('Чеки не найдены'), findsOneWidget);
 

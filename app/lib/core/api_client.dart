@@ -191,6 +191,11 @@ class ApiClient {
     (d) => [for (final r in d as List) Receipt.fromJson(r as Map<String, dynamic>)],
   );
 
+  Future<List<Receipt>> searchReceipts(int householdId, String query) => _call(
+    () => dio.get('/households/$householdId/receipts', queryParameters: {'limit': 100, 'search': query}),
+    (d) => [for (final r in d as List) Receipt.fromJson(r as Map<String, dynamic>)],
+  );
+
   Future<Receipt> receipt(int householdId, int receiptId) => _call(
     () => dio.get('/households/$householdId/receipts/$receiptId'),
     (d) => Receipt.fromJson(d as Map<String, dynamic>),

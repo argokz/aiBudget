@@ -3,10 +3,10 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from app.api.deps import Editor, Lang, Member, SessionDep
-from app.models import Category, HealthProfile, Receipt, ReceiptItem, ReceiptStatus, Role
+from app.models import Category, HealthProfile, Receipt, ReceiptItem, ReceiptStatus, Role, Store
 from app.schemas.receipt import ItemUpdate, ReceiptListItem, ReceiptOut, ReceiptQrIn
 from app.services.nutrition.swaps import tip_text, tips_for_items
 from app.services.receipts.create import ReceiptInputError, create_receipt
@@ -71,6 +71,7 @@ async def list_receipts(
     date_to: datetime | None = None,
     receipt_status: Annotated[ReceiptStatus | None, Query(alias="status")] = None,
     user_id: int | None = None,
+    search: Annotated[str | None, Query(max_length=120)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
@@ -83,6 +84,15 @@ async def list_receipts(
         q = q.where(Receipt.status == receipt_status)
     if user_id:
         q = q.where(Receipt.user_id == user_id)
+    term = (search or "").strip().removeprefix("№").removeprefix("#").strip().lower()
+    if term:
+        fold = func.receipt_search_fold if session.get_bind().dialect.name == "sqlite" else func.lower
+        conditions = [fold(column).contains(term, autoescape=True) for column in (Store.name, Store.chain, Store.address)]
+        if term.isascii() and term.isdigit() and len(term) <= 10:
+            number = int(term)
+            if number <= 2_147_483_647:
+                conditions.append(Receipt.id == number)
+        q = q.outerjoin(Store, Receipt.store_id == Store.id).where(or_(*conditions))
     q = q.order_by(Receipt.purchased_at.desc().nulls_first(), Receipt.id.desc()).limit(limit).offset(offset)
     return (await session.scalars(q)).all()
 

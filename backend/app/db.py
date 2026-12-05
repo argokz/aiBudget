@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, MetaData
+from sqlalchemy import DateTime, MetaData, event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -29,6 +29,12 @@ class TimestampMixin:
 
 
 engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine.sync_engine, "connect")
+    def _register_sqlite_search(connection, _record):
+        connection.create_function("receipt_search_fold", 1, lambda value: value.lower() if value else value)
+
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
