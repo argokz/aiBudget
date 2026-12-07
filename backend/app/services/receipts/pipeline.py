@@ -2,11 +2,11 @@
 магазин и геолокация, наблюдения цен."""
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import httpx
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,7 +15,7 @@ from app.schemas.extraction import ReceiptData
 from app.services.ai.categorize import classify_items
 from app.services.ai.client import AIError
 from app.services.categories import categories_by_slug
-from app.services.geo.stores import resolve_store
+from app.services.geo.stores import has_city, household_city, resolve_store
 from app.services.prices.observations import record_observations
 from app.services.receipts.extract import extract_from_image, extraction_to_data
 from app.services.receipts.qr.decode import decode_qr
@@ -88,12 +88,23 @@ async def _acquire_data(
     return data
 
 
-async def _find_duplicate(session: AsyncSession, receipt: Receipt, data: ReceiptData) -> Receipt | None:
+async def _find_duplicate(
+    session: AsyncSession, receipt: Receipt, data: ReceiptData, country: str | None = None
+) -> Receipt | None:
     conds = []
     if data.fiscal_id:
         conds.append(Receipt.fiscal_id == data.fiscal_id)
     if receipt.qr_text:
         conds.append(Receipt.qr_text == receipt.qr_text)
+    # Нефискальный чек (кафе, «копия клиента»): ни ФП, ни QR — тот же итог в ту же минуту = тот же чек
+    # (например, один чек сфотографировали и в боте, и в приложении).
+    if not data.fiscal_id and data.total and data.purchased_at:
+        at = local_receipt_time_to_utc(data.purchased_at, data.country or country)
+        conds.append(and_(
+            Receipt.total == data.total,
+            Receipt.purchased_at >= at - timedelta(minutes=1),
+            Receipt.purchased_at <= at + timedelta(minutes=1),
+        ))
     if not conds:
         return None
     return await session.scalar(
@@ -142,12 +153,13 @@ async def process_receipt(session: AsyncSession, receipt_id: int, http: httpx.As
         image = load_image(receipt.image_path) if receipt.image_path else None
         data = await _acquire_data(receipt, image, household.country, http)
 
-        dup = await _find_duplicate(session, receipt, data)
+        dup = await _find_duplicate(session, receipt, data, household.country)
         if dup:
             raise ReceiptRejected(f"Этот чек уже добавлен (№{dup.id})")
 
         device = (receipt.device_lat, receipt.device_lon) if receipt.device_lat is not None else None
-        store = await resolve_store(session, data, http, device)
+        city = None if has_city(data.address) else await household_city(session, receipt.household_id)
+        store = await resolve_store(session, data, http, device, city_hint=city)
 
         receipt.source = ReceiptSource(data.source)
         receipt.store_id = store.id if store else None

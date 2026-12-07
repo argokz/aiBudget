@@ -138,3 +138,51 @@ async def test_qr_only_without_items_asks_for_photo(session, fake_ai):
     )
     r = await process_receipt(session, r.id)
     assert r.status == ReceiptStatus.failed and "пришлите фото" in r.error
+
+
+CAFE = dict(
+    store_name="КОФЕЙНЯ ТЕСТ", store_chain=None, tax_id=None, address="БУЛЬВАР МИРА 11",
+    fiscal_id=None, total=4200.0, purchased_at="2026-12-07T16:46:12",
+)
+
+
+async def test_nonfiscal_duplicate_by_total_and_time(session, fake_ai):
+    """Чек кафе без ФП и QR: тот же итог в ту же минуту — дубликат (сфотографировали дважды)."""
+    user, household = await _setup(session)
+    hid, uid = household.id, user.id
+    fake_ai.extraction = fake_ai.extraction.model_copy(update=CAFE)
+    first = await process_receipt(session, (await create_receipt(session, hid, uid, image=receipt_image())).id)
+    assert first.status in (ReceiptStatus.done, ReceiptStatus.needs_review), first.error
+    first_id = first.id
+    fake_ai.extraction = fake_ai.extraction.model_copy(update={"purchased_at": "2026-12-07T16:46:40"})
+    again = await process_receipt(session, (await create_receipt(session, hid, uid, image=receipt_image())).id)
+    assert again.status == ReceiptStatus.failed and f"№{first_id}" in again.error
+    # другой заказ на ту же сумму через полчаса — не дубликат
+    fake_ai.extraction = fake_ai.extraction.model_copy(update={"purchased_at": "2026-12-07T17:15:00"})
+    other = await process_receipt(session, (await create_receipt(session, hid, uid, image=receipt_image())).id)
+    assert other.status != ReceiptStatus.failed, other.error
+
+
+async def test_cityless_address_uses_family_city(session, fake_ai, monkeypatch):
+    """«Бульвар Мира 11» без города: ищем в городе, где семья обычно покупает; есть геолокация — берём её."""
+    from app.services.geo import stores
+
+    queries = []
+
+    async def fake_geocode(address, country, http):
+        queries.append(address)
+        return 43.2, 76.9
+
+    monkeypatch.setattr(stores, "geocode", fake_geocode)
+    user, household = await _setup(session)
+    await process_receipt(session, (await create_receipt(session, household.id, user.id, image=receipt_image())).id)
+    assert queries == ["г. Алматы, пр. Абая, 150"]  # обычный чек Magnum с городом
+
+    fake_ai.extraction = fake_ai.extraction.model_copy(update=CAFE)
+    cafe = await process_receipt(session, (await create_receipt(session, household.id, user.id, image=receipt_image())).id)
+    assert queries[-1] == "БУЛЬВАР МИРА 11, Алматы" and cafe.store.address == "БУЛЬВАР МИРА 11"
+
+    fake_ai.extraction = fake_ai.extraction.model_copy(update={**CAFE, "store_name": "Другое кафе", "total": 990.0})
+    r = await create_receipt(session, household.id, user.id, image=receipt_image(), lat=49.8, lon=73.1)
+    r = await process_receipt(session, r.id)
+    assert len(queries) == 2 and (r.store.lat, r.store.lon) == (49.8, 73.1)  # геолокация телефона, без поиска

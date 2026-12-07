@@ -18,7 +18,7 @@ class ExtractedItem(BaseModel):
 
 
 class ReceiptExtraction(BaseModel):
-    is_receipt: bool = Field(description="false, если на изображении/странице нет кассового чека")
+    is_receipt: bool = Field(description="false, если на изображении/странице нет чека покупки (фискального или нефискального)")
     store_name: str | None = Field(description="Название магазина или организации")
     store_chain: str | None = Field(description="Торговая сеть (Magnum, Small, Пятёрочка…), если узнаваема")
     tax_id: str | None = Field(description="БИН/ИИН/ИНН/СТИР продавца, только цифры")
