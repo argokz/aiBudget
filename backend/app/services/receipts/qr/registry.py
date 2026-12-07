@@ -9,12 +9,14 @@ from app.services.ai.client import AIError
 from app.services.receipts.qr.base import QRHandler
 from app.services.receipts.qr.fiscal_page import FiscalPageHandler
 from app.services.receipts.qr.kz_oofd import KzOofdHandler
+from app.services.receipts.qr.kz_wofd import KzWofdHandler
 from app.services.receipts.qr.ru_fns import RuFnsHandler
 
 log = logging.getLogger(__name__)
 
 HANDLERS: list[QRHandler] = [
     KzOofdHandler(),  # Казахстан, ОФД «Казахтелеком»: точный JSON без ИИ
+    KzWofdHandler(),  # Казахстан, WOFD (Smartcontract / Webkassa): текст чека без ИИ
     RuFnsHandler(),
     # Сюда добавляются точные парсеры конкретных ОФД (KZ/UZ/…) по мере сбора реальных чеков.
     FiscalPageHandler(),

@@ -22,6 +22,11 @@ API_URL = "https://consumer.oofd.kz/api/consumer-proxy/api/tickets/get-by-url"
 HOSTS = {"consumer.oofd.kz", "oofd.kz", "www.oofd.kz"}
 REQUIRED = ("i", "f", "s", "t")
 OPERATION_SELL = 2  # 3 — возврат продажи
+# Типы строк чека (протокол ОФД): 1 — товар, 2 — сторно товара, 3 — наценка, 4 — сторно наценки,
+# 5 — скидка, 6 — сторно скидки. Наценка/скидка отдельной строкой относится к товару перед ней.
+ITEM_COMMODITY, ITEM_MARKUP, ITEM_DISCOUNT = 1, 3, 5
+# Единицы измерения по ОКЕИ (measureUnitCode)
+UNIT_CODES = {"166": "kg", "112": "l", "796": "pcs"}
 
 LEGAL_FORMS = [
     (r"ТОВАРИЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ", "ТОО"),
@@ -72,7 +77,9 @@ def clean_address(address: str | None) -> str | None:
     return a or None
 
 
-def _unit(name: str, quantity: float) -> str:
+def _unit(name: str, quantity: float, code: str | None = None) -> str:
+    if code in UNIT_CODES:
+        return UNIT_CODES[code]
     if quantity != int(quantity) or re.search(r"\bвес\b|\bвес\.|\bкг\b", name.lower()):
         return "kg"
     return "pcs"
@@ -83,10 +90,18 @@ def parse_ticket(payload: dict, qr: dict[str, str]) -> ReceiptData | None:
     if ticket.get("operationType", OPERATION_SELL) != OPERATION_SELL:
         log.info("oofd: not a sale (operationType=%s)", ticket.get("operationType"))
         return None
-    items = []
+    items: list[ExtractedItem] = []
     for row in ticket.get("items") or []:
-        if row.get("itemType", 1) != 1 or not row.get("commodity"):
+        kind = row.get("itemType", ITEM_COMMODITY)
+        if kind in (ITEM_DISCOUNT, ITEM_MARKUP):
+            adj = row.get("discount") if kind == ITEM_DISCOUNT else row.get("markup")
+            if items and isinstance(adj, dict) and adj.get("sum"):
+                sign = -1 if kind == ITEM_DISCOUNT else 1
+                last = items[-1]
+                last.total = float(Decimal(str(last.total)) + sign * Decimal(str(adj["sum"])))
             continue
+        if kind != ITEM_COMMODITY or not row.get("commodity"):
+            continue  # сторно и прочее в итог не входят
         c = row["commodity"]
         total = Decimal(str(c.get("sum") or 0))
         for adj, sign in ((row.get("discount"), -1), (row.get("markup"), 1)):
@@ -96,7 +111,7 @@ def parse_ticket(payload: dict, qr: dict[str, str]) -> ReceiptData | None:
         items.append(ExtractedItem(
             name=(c.get("name") or "").strip(),
             quantity=quantity,
-            unit=_unit(c.get("name") or "", quantity),
+            unit=_unit(c.get("name") or "", quantity, str(c.get("measureUnitCode") or "") or None),
             unit_price=float(c["price"]) if c.get("price") is not None else None,
             total=float(total),
             barcode=c.get("barcode") or (c.get("ntin") or None),

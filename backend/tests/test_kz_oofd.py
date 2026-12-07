@@ -206,3 +206,27 @@ async def test_live_tls_to_oofd():
     async with fiscal_http_client() as http:
         resp = await http.get(API_URL, params={"f": "0", "i": "0", "s": "1.00", "t": "20260101T0000"})
     assert resp.status_code > 0  # главное — TLS-рукопожатие прошло (на фиктивный чек сервер отвечает 4xx/5xx)
+
+
+def test_discount_row_and_unit_codes():
+    """Скидка отдельной строкой (itemType 5) относится к товару перед ней; кг — по коду ОКЕИ 166."""
+    t = json.loads(json.dumps(SAMPLE))
+    items = t["ticket"]["items"]
+    first = next(i for i in items if i.get("itemType", 1) == 1)
+    first["commodity"]["quantity"] = 1.0
+    first["commodity"]["measureUnitCode"] = "166"
+    pos = items.index(first)
+    items.insert(pos + 1, {"itemType": 5, "discount": {"discount": True, "name": "DISCOUNT", "sum": 0.63}})
+    d = parse_ticket(t, parse_qr(QR))
+    plain = parse_ticket(SAMPLE, parse_qr(QR))
+    assert d.items[0].unit == "kg"  # ровно 1,000 кг — всё равно весовой товар
+    assert round(d.items[0].total, 2) == round(plain.items[0].total - 0.63, 2)
+    assert len(d.items) == len(plain.items)
+
+
+@pytest.mark.skipif(not (PRIVATE / "oofd_ticket_2.json").exists(), reason="нет локальных реальных чеков")
+def test_real_receipt_with_total_discount_local():
+    payload = json.loads((PRIVATE / "oofd_ticket_2.json").read_text())
+    d = parse_ticket(payload, {"f": "x", "i": "y", "s": "0", "t": "z"})
+    assert len(d.items) == 11 and sum(Decimal(str(i.total)) for i in d.items) == d.total
+    assert [i.unit for i in d.items].count("kg") == 10

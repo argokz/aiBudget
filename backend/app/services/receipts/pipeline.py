@@ -20,6 +20,7 @@ from app.services.prices.observations import record_observations
 from app.services.receipts.extract import extract_from_image, extraction_to_data
 from app.services.receipts.qr.decode import decode_qr
 from app.services.receipts.qr.http import fiscal_http_client
+from app.services.receipts.qr import kz_wofd
 from app.services.receipts.qr.kz_oofd import fetch_by_requisites, looks_like_kazakhtelecom
 from app.services.receipts.qr.registry import fetch_from_qr
 from app.services.shopping import match_receipt
@@ -65,11 +66,18 @@ async def _acquire_data(
     data = _merge_header(extraction_to_data(extraction, source="vision"), qr_data)
 
     # Казахстан: QR смят/не прочитался, но реквизиты напечатаны — берём точный чек из ОФД.
-    if (data.country or country_hint) == "KZ" and looks_like_kazakhtelecom(extraction.ofd_operator):
+    if (data.country or country_hint) == "KZ":
         try:
-            exact = await fetch_by_requisites(
-                extraction.fiscal_id, extraction.kkm_code, data.total, data.purchased_at, http
-            )
+            if kz_wofd.looks_like_wofd(extraction.ofd_operator):
+                exact = await kz_wofd.fetch_by_requisites(
+                    extraction.fiscal_id, extraction.kkm_code, data.purchased_at, http
+                )
+            elif looks_like_kazakhtelecom(extraction.ofd_operator):
+                exact = await fetch_by_requisites(
+                    extraction.fiscal_id, extraction.kkm_code, data.total, data.purchased_at, http
+                )
+            else:
+                exact = None
         except (httpx.HTTPError, ValueError, KeyError) as e:
             log.info("ofd by requisites failed (%s)", type(e).__name__)
             exact = None

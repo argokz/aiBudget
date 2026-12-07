@@ -33,7 +33,7 @@ class ReceiptExtraction(BaseModel):
         description="Регистрационный номер кассы: «Код ККМ КГД», «РНМ», «ЗНМ» — только цифры, если напечатан",
     )
     ofd_operator: str | None = Field(
-        default=None, description="Оператор фискальных данных, если напечатан (например «Казахтелеком», «Kaspi»)"
+        default=None, description="Оператор фискальных данных (ОФД), если напечатан (например «Казахтелеком», «Smartcontract (WOFD)», «Kaspi»)"
     )
     items: list[ExtractedItem]
 
